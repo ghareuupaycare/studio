@@ -122,9 +122,11 @@ export default function AdminDashboard() {
   const groupedQuestions = useMemo(() => {
     const groups: Record<string, any> = {};
     questions.forEach(q => {
-      const key = `${q.userId}_${q.remedyId}`;
+      // Robustly resolve remedyId with fallback fields
+      const rid = q.remedyId || q.remedy_id || q.slug || 'unknown';
+      const key = `${q.userId}_${rid}`;
       if (!groups[key]) {
-        groups[key] = { userId: q.userId, remedyId: q.remedyId, remedyName: q.remedyName, messages: [] };
+        groups[key] = { userId: q.userId, remedyId: rid, remedyName: q.remedyName, messages: [] };
       }
       groups[key].messages.push(q);
     });
@@ -420,17 +422,22 @@ export default function AdminDashboard() {
         {view === 'questions' && (
           <div className="space-y-6 animate-in slide-in-from-right-4 duration-500">
             <Button variant="ghost" onClick={() => setView('overview')} className="mb-4"><ChevronLeft className="mr-2" /> पीछे</Button>
-            <h2 className="text-2xl font-black font-headline">चैट थ्रेड्स</h2>
+            <h2 className={cn("text-2xl font-black font-headline", isNight ? "text-accent" : "")}>चैट थ्रेड्स</h2>
             <div className="grid gap-6">
               {groupedQuestions.map((group, idx) => {
                 const threadKey = `${group.userId}_${group.remedyId}`;
                 return (
-                  <Card key={idx} className={cn("p-6 rounded-[2.5rem] border-2 shadow-sm", isNight ? "bg-zinc-900 border-white/5" : "bg-white border-accent/20")}>
-                    <div className="mb-6 border-b pb-4">
-                      <button onClick={() => router.push(`/?remedyId=${group.remedyId}`)} className="text-left group/link flex items-center gap-2">
+                  <Card key={idx} className={cn("p-6 rounded-[2.5rem] border-2 shadow-sm transition-colors", isNight ? "bg-zinc-900 border-white/10 text-white" : "bg-white border-accent/20")}>
+                    <div className={cn("mb-6 border-b pb-4", isNight ? "border-white/10" : "")}>
+                      <button 
+                        onClick={() => router.push(`/?remedyId=${group.remedyId}`)} 
+                        className="text-left group/link flex items-center gap-2 cursor-pointer"
+                      >
                         <MessageSquare className="w-5 h-5 text-accent" />
-                        <h3 className="text-xl font-bold group-hover/link:text-accent transition-colors">{group.remedyName?.hi}</h3>
-                        <ExternalLink className="w-4 h-4 opacity-40" />
+                        <h3 className={cn("text-xl font-bold transition-colors", isNight ? "text-zinc-100 group-hover/link:text-accent" : "group-hover/link:text-accent")}>
+                          {group.remedyName?.hi || 'नुस्खा'}
+                        </h3>
+                        <ExternalLink className={cn("w-4 h-4 transition-opacity", isNight ? "opacity-60" : "opacity-40")} />
                       </button>
                     </div>
                     <div className="space-y-6 max-h-[400px] overflow-y-auto mb-6 pr-2 custom-scrollbar">
@@ -438,19 +445,19 @@ export default function AdminDashboard() {
                         <div key={item.id} className="group/msg flex flex-col space-y-1">
                           <div className="flex justify-end"><Button variant="ghost" size="icon" className="h-6 w-6 text-destructive opacity-0 group-hover/msg:opacity-100" onClick={() => handleQuestionDelete(item.id)}><Trash2 className="w-3 h-3" /></Button></div>
                           <div className="flex flex-col items-end">
-                            <div className={cn("px-4 py-2 rounded-2xl rounded-tr-none max-w-[85%] border shadow-sm", isNight ? "bg-zinc-800 border-white/5" : "bg-muted/30 border-primary/5")}>
+                            <div className={cn("px-4 py-2 rounded-2xl rounded-tr-none max-w-[85%] border shadow-sm", isNight ? "bg-zinc-800 border-white/10 text-zinc-100" : "bg-muted/30 border-primary/5")}>
                               <p className="text-sm font-bold">{item.question}</p>
                             </div>
-                            <span className="text-[9px] font-bold opacity-40 mt-1 mr-1">
+                            <span className={cn("text-[9px] font-bold mt-1 mr-1", isNight ? "text-zinc-500" : "opacity-40")}>
                               {formatDate(item.timestamp)}, {formatTime(item.timestamp)}
                             </span>
                           </div>
                           {item.answer && (
                             <div className="w-full flex flex-col items-start mt-4">
-                              <div className="px-4 py-2 rounded-2xl rounded-tl-none border-2 border-accent/40 bg-accent/5 max-w-[85%] shadow-sm">
+                              <div className={cn("px-4 py-2 rounded-2xl rounded-tl-none border-2 border-accent/40 bg-accent/5 max-w-[85%] shadow-sm", isNight ? "text-zinc-100" : "")}>
                                 <p className="text-sm font-medium">{item.answer}</p>
                               </div>
-                              <span className="text-[9px] font-bold opacity-40 mt-1 ml-1">
+                              <span className={cn("text-[9px] font-bold mt-1 ml-1", isNight ? "text-zinc-500" : "opacity-40")}>
                                 {formatDate(item.answeredAt)}, {formatTime(item.answeredAt)}
                               </span>
                             </div>
@@ -458,8 +465,13 @@ export default function AdminDashboard() {
                         </div>
                       ))}
                     </div>
-                    <div className="pt-4 border-t flex gap-2">
-                      <Textarea placeholder="जवाब लिखें..." value={replyText[threadKey] || ''} onChange={(e) => setReplyText(prev => ({ ...prev, [threadKey]: e.target.value }))} className="rounded-2xl" />
+                    <div className={cn("pt-4 border-t flex gap-2", isNight ? "border-white/10" : "")}>
+                      <Textarea 
+                        placeholder="जवाब लिखें..." 
+                        value={replyText[threadKey] || ''} 
+                        onChange={(e) => setReplyText(prev => ({ ...prev, [threadKey]: e.target.value }))} 
+                        className={cn("rounded-2xl transition-colors", isNight ? "bg-zinc-800 border-white/10 text-white placeholder:text-zinc-500" : "")} 
+                      />
                       <Button className="bg-accent text-white rounded-2xl" onClick={() => handleReplyThread(threadKey, group)} disabled={!replyText[threadKey]?.trim()}><Send className="w-4 h-4" /></Button>
                     </div>
                   </Card>
