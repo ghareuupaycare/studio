@@ -401,7 +401,7 @@ export default function AdminDashboard() {
         </div>
       </header>
 
-      <main className="flex-1 p-6 max-w-5xl mx-auto w-full">
+      <main className="flex-1 p-6 max-w-5xl mx-auto w-full overflow-x-hidden">
         {view === 'overview' && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             <Card className={cn("p-8 text-center space-y-4 cursor-pointer rounded-[2.5rem] border-2 transition-all hover:scale-105 shadow-xl", isNight ? "bg-zinc-900 border-white/10" : "bg-white border-primary/10 shadow-lg")} onClick={() => setView('manage')}>
@@ -420,17 +420,17 @@ export default function AdminDashboard() {
             <Card className={cn("p-8 text-center space-y-4 cursor-pointer rounded-[2.5rem] border-2 transition-all hover:scale-105 shadow-xl", isNight ? "bg-zinc-900 border-white/10" : "bg-white border-blue-500/20 shadow-lg")} onClick={() => setView('views')}>
               <Eye className="mx-auto w-10 h-10 text-blue-500" />
               <h3 className="font-bold">व्यूज मैनेजर</h3>
-              <p className="text-[10px] opacity-60">Total: {totalViewsAcrossAll}</p>
+              <p className={cn("text-[10px]", isNight ? "text-zinc-500" : "opacity-60")}>Total: {totalViewsAcrossAll}</p>
             </Card>
           </div>
         )}
 
         {view === 'views' && (
-          <div className="space-y-6 animate-in slide-in-from-right-4 duration-500 pb-20">
-            <div className="flex items-center justify-between">
+          <div className="space-y-6 animate-in slide-in-from-right-4 duration-500 pb-20 max-w-full">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <Button variant="ghost" onClick={() => setView('overview')}><ChevronLeft className="mr-2" /> पीछे</Button>
               <div className="text-right">
-                <p className="text-xs uppercase font-black tracking-widest opacity-60">कुल दृश्य (Total Views)</p>
+                <p className={cn("text-xs uppercase font-black tracking-widest", isNight ? "text-zinc-400" : "opacity-60")}>कुल दृश्य (Total Views)</p>
                 <h2 className="text-4xl font-black text-blue-500">{totalViewsAcrossAll}</h2>
               </div>
             </div>
@@ -440,14 +440,14 @@ export default function AdminDashboard() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 opacity-40" />
                 <Input 
                   placeholder="नुस्खे का नाम खोजें..." 
-                  className={cn("pl-10 h-12 rounded-2xl", isNight ? "bg-zinc-900 border-white/10" : "")} 
+                  className={cn("pl-10 h-12 rounded-2xl", isNight ? "bg-zinc-900 border-white/10 text-white" : "")} 
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
               <Button 
                 variant="outline" 
-                className={cn("h-12 rounded-2xl gap-2", isNight ? "bg-zinc-900 border-white/10" : "")}
+                className={cn("h-12 rounded-2xl gap-2", isNight ? "bg-zinc-900 border-white/10 text-white" : "")}
                 onClick={() => setSortOrder(prev => prev === 'high' ? 'low' : 'high')}
               >
                 <ArrowUpDown className="w-4 h-4" />
@@ -455,55 +455,57 @@ export default function AdminDashboard() {
               </Button>
             </div>
 
-            <div className="grid gap-3">
+            <div className="grid gap-3 max-w-full">
               {allRemediesForStats.map((r) => (
-                <Card key={r.id} className={cn("p-4 rounded-[2rem] border-2 transition-colors", isNight ? "bg-zinc-900 border-white/5" : "bg-white border-primary/5")}>
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <Card key={r.id} className={cn("p-4 md:p-6 rounded-[2rem] border-2 transition-colors overflow-hidden", isNight ? "bg-zinc-900 border-white/10" : "bg-white border-primary/5 shadow-sm")}>
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                     <div className="flex-1 min-w-0">
-                      <h4 className="font-bold text-lg leading-tight truncate">{r.title}</h4>
-                      <p className="text-[10px] uppercase font-black tracking-widest opacity-40 mt-1">{r.category} • ID: {r.id}</p>
+                      <h4 className={cn("font-bold text-lg leading-tight break-words", isNight ? "text-zinc-100" : "text-primary")}>{r.title}</h4>
+                      <p className={cn("text-[10px] uppercase font-black tracking-widest mt-1", isNight ? "text-zinc-400" : "opacity-40")}>{r.category} • ID: {r.id}</p>
                     </div>
                     
-                    <div className="flex items-center gap-3 shrink-0">
-                      <div className="flex flex-col items-end mr-4">
-                        <span className="text-[10px] font-black uppercase opacity-40">वर्तमान दृश्य (Live)</span>
+                    <div className="flex flex-wrap items-center gap-4 shrink-0">
+                      <div className="flex flex-col lg:items-end">
+                        <span className={cn("text-[10px] font-black uppercase", isNight ? "text-zinc-500" : "opacity-40")}>वर्तमान दृश्य (Live)</span>
                         <span className="text-2xl font-black text-blue-500">{r.viewCount}</span>
                       </div>
                       
-                      <div className="flex items-center gap-1.5">
-                        <Input 
-                          type="number"
-                          placeholder="0"
-                          className={cn("w-24 h-10 text-center rounded-xl", isNight ? "bg-zinc-800 border-white/10" : "")}
-                          value={manualCounts[r.id] !== undefined ? manualCounts[r.id] : ''}
-                          onChange={(e) => setManualCounts(prev => ({ ...prev, [r.id]: e.target.value }))}
-                        />
-                        <Button 
-                          size="icon" 
-                          className="h-10 w-10 bg-emerald-600 rounded-xl"
-                          onClick={() => handleUpdateViews(r.id)}
-                          disabled={manualCounts[r.id] === undefined}
-                        >
-                          <Save className="w-4 h-4 text-white" />
-                        </Button>
+                      <div className="flex items-center gap-2">
+                        <div className="relative">
+                          <Input 
+                            type="number"
+                            placeholder="0"
+                            className={cn("w-28 h-12 text-center rounded-xl font-bold pr-10", isNight ? "bg-zinc-800 border-white/10 text-white" : "")}
+                            value={manualCounts[r.id] !== undefined ? manualCounts[r.id] : ''}
+                            onChange={(e) => setManualCounts(prev => ({ ...prev, [r.id]: e.target.value }))}
+                          />
+                          <Button 
+                            size="icon" 
+                            className="absolute right-1 top-1 h-10 w-10 bg-emerald-600 hover:bg-emerald-700 rounded-lg"
+                            onClick={() => handleUpdateViews(r.id)}
+                            disabled={manualCounts[r.id] === undefined}
+                          >
+                            <Save className="w-4 h-4 text-white" />
+                          </Button>
+                        </div>
                         <Button 
                           variant="ghost" 
                           size="icon" 
-                          className="h-10 w-10 text-destructive hover:bg-destructive/10 rounded-xl"
+                          className="h-12 w-12 text-destructive hover:bg-destructive/10 rounded-xl"
                           onClick={() => {
                             if(confirm("Views को 0 करना चाहते हैं?")) {
                               setManualViewCount(db, r.id, 0);
                             }
                           }}
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-5 h-5" />
                         </Button>
                       </div>
                     </div>
                   </div>
                 </Card>
               ))}
-              {allRemediesForStats.length === 0 && <div className="p-20 text-center opacity-30 italic">कोई नुस्खा नहीं मिला</div>}
+              {allRemediesForStats.length === 0 && <div className={cn("p-20 text-center italic", isNight ? "text-zinc-500" : "opacity-30")}>कोई नुस्खा नहीं मिला</div>}
             </div>
           </div>
         )}
