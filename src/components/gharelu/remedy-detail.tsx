@@ -19,7 +19,8 @@ import {
   VolumeX,
   MessageSquare,
   Sparkles,
-  Loader2
+  Loader2,
+  Eye
 } from 'lucide-react';
 import { cn, toEnglishDigits } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -30,6 +31,7 @@ import { getChatUserId, getChatCacheKey, listenToChatThread, postUserExperience 
 import { stopSpeech } from '@/lib/audio-reader';
 import { RemedyActionBar } from './remedy-action-bar';
 import { RemedyHeroImage } from './remedy-hero-image';
+import { shouldIncrementView, incrementRemedyView, listenToRemedyStats } from '@/lib/views-manager';
 
 interface RemedyDetailProps {
   remedy: Remedy;
@@ -58,6 +60,28 @@ export const RemedyDetail = ({ remedy, theme, lang, isFavorite, onToggleFavorite
   const [isSubmittingQuestion, setIsSubmittingQuestion] = useState(false);
   const [chatThread, setChatThread] = useState<any[]>([]);
   const [userId, setUserId] = useState<string>('');
+  
+  // Real-time view count state
+  const [viewCount, setViewCount] = useState<number>(0);
+
+  // Handle View Counting and Stats Listener
+  useEffect(() => {
+    if (!db || !remedy?.id) return;
+
+    // 1. Logic to increment view once per session
+    if (shouldIncrementView(remedy.id)) {
+      incrementRemedyView(db, remedy.id);
+    }
+
+    // 2. Real-time stats listener
+    const unsubscribeStats = listenToRemedyStats(db, remedy.id, (data) => {
+      if (data && typeof data.viewCount === 'number') {
+        setViewCount(data.viewCount);
+      }
+    });
+
+    return () => unsubscribeStats();
+  }, [db, remedy?.id]);
 
   const stopSpeechEngine = () => {
     sessionRef.current += 1;
@@ -389,10 +413,10 @@ export const RemedyDetail = ({ remedy, theme, lang, isFavorite, onToggleFavorite
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-24 max-w-2xl mx-auto overflow-hidden">
       <div className="w-full">
-        {/* Remedy Hero Image placed strictly above the listen button */}
+        {/* Remedy Hero Image */}
         <RemedyHeroImage url={remedy.image} alt={remedy.name?.[lang]} />
         
-        <div className="flex justify-start mb-2 px-1">
+        <div className="flex items-center justify-between mb-2 px-1">
           <Button 
             onClick={handleToggleAudio}
             variant="outline" 
@@ -410,6 +434,15 @@ export const RemedyDetail = ({ remedy, theme, lang, isFavorite, onToggleFavorite
               <><Volume2 className="w-4 h-4" /> {isHindi ? 'नुस्खा सुनें' : 'Listen'}</>
             )}
           </Button>
+
+          {/* View Counter Display */}
+          <div className={cn(
+            "flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-bold transition-colors",
+            isNight ? "bg-white/5 text-zinc-400" : "bg-primary/5 text-muted-foreground"
+          )}>
+            <Eye className="w-4 h-4" />
+            <span>{toEnglishDigits(viewCount)} {isHindi ? 'देखा गया' : 'Views'}</span>
+          </div>
         </div>
 
         <div className="flex items-start justify-between mb-4 gap-2">

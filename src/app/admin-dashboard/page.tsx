@@ -4,7 +4,11 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { LayoutDashboard, LogOut, PlusCircle, ChevronLeft, ClipboardList, Moon, Sun, MessageSquare, Send, Trash2, Sparkles, ExternalLink } from 'lucide-react';
+import { 
+  LayoutDashboard, LogOut, PlusCircle, ChevronLeft, 
+  ClipboardList, Moon, Sun, MessageSquare, Send, 
+  Trash2, Sparkles, ExternalLink, Eye, Search, ArrowUpDown, Save
+} from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useFirestore } from '@/firebase';
 import { 
@@ -15,9 +19,12 @@ import { AdminRemedyList } from '@/components/admin/admin-remedy-list';
 import { AdminForm } from '@/components/admin/admin-form';
 import { cn } from '@/lib/utils';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import { postAdminReply } from '@/lib/chat-sync';
+import { listenToAllStats, setManualViewCount } from '@/lib/views-manager';
+import { REMEDIES as STATIC_REMEDIES } from '@/lib/remedy-data';
 
-type ViewState = 'overview' | 'manage' | 'add-recipe' | 'questions';
+type ViewState = 'overview' | 'manage' | 'add-recipe' | 'questions' | 'views';
 type Theme = 'cream' | 'night';
 
 const INITIAL_FORM_DATA = {
@@ -58,6 +65,7 @@ export default function AdminDashboard() {
   // Data States
   const [questions, setQuestions] = useState<any[]>([]);
   const [recipes, setRecipes] = useState<any[]>([]);
+  const [viewStats, setViewStats] = useState<Record<string, any>>({});
   
   // Form States
   const [formData, setFormData] = useState(INITIAL_FORM_DATA);
@@ -70,6 +78,11 @@ export default function AdminDashboard() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   
+  // View Manager States
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortOrder, setSortOrder] = useState<'high' | 'low'>('high');
+  const [manualCounts, setManualCounts] = useState<Record<string, string>>({});
+
   // Image States
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -99,9 +112,14 @@ export default function AdminDashboard() {
       setRecipes(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     });
 
+    const unsubStats = listenToAllStats(db, (stats) => {
+      setViewStats(stats);
+    });
+
     return () => { 
       unsubQuestions(); 
       unsubRecipes(); 
+      unsubStats();
     };
   }, [db]);
 
@@ -122,7 +140,6 @@ export default function AdminDashboard() {
   const groupedQuestions = useMemo(() => {
     const groups: Record<string, any> = {};
     questions.forEach(q => {
-      // Robustly resolve remedyId with fallback fields
       const rid = q.remedyId || q.remedy_id || q.slug || 'unknown';
       const key = `${q.userId}_${rid}`;
       if (!groups[key]) {
@@ -139,6 +156,31 @@ export default function AdminDashboard() {
       return lastB - lastA;
     });
   }, [questions]);
+
+  // Combined Remedies for Stats View
+  const allRemediesForStats = useMemo(() => {
+    const combined = [
+      ...STATIC_REMEDIES.map(r => ({ id: r.id, title: r.name.hi, category: r.mainCategory?.hi || 'Static' })),
+      ...recipes.map(r => ({ id: r.id, title: r.remedyTitle?.hi, category: r.mainCategory?.hi || 'Live' }))
+    ];
+
+    let filtered = combined;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      filtered = combined.filter(r => r.title.toLowerCase().includes(q) || r.id.toLowerCase().includes(q));
+    }
+
+    return filtered.map(r => ({
+      ...r,
+      viewCount: viewStats[r.id]?.viewCount || 0
+    })).sort((a, b) => {
+      return sortOrder === 'high' ? b.viewCount - a.viewCount : a.viewCount - b.viewCount;
+    });
+  }, [recipes, viewStats, searchQuery, sortOrder]);
+
+  const totalViewsAcrossAll = useMemo(() => {
+    return Object.values(viewStats).reduce((sum, curr) => sum + (curr.viewCount || 0), 0);
+  }, [viewStats]);
 
   // Helper for Timestamps
   const formatTime = (ts: any) => {
@@ -173,13 +215,8 @@ export default function AdminDashboard() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Limit to 2MB for processing
     if (file.size > 2 * 1024 * 1024) {
-      toast({ 
-        variant: "destructive", 
-        title: "File too large", 
-        description: "कृपया 2MB से कम साइज की इमेज चुनें।" 
-      });
+      toast({ variant: "destructive", title: "File too large", description: "कृपया 2MB से कम साइज की इमेज चुनें।" });
       e.target.value = '';
       return;
     }
@@ -197,7 +234,7 @@ export default function AdminDashboard() {
           setUploadProgress(50);
           const canvas = document.createElement('canvas');
           const MAX_WIDTH = 1200;
-          const MAX_HEIGHT = 675; // Maintain 16:9 roughly
+          const MAX_HEIGHT = 675;
           let width = img.width;
           let height = img.height;
 
@@ -216,8 +253,6 @@ export default function AdminDashboard() {
           canvas.height = height;
           const ctx = canvas.getContext('2d');
           ctx?.drawImage(img, 0, 0, width, height);
-          
-          // Compress to JPEG with 0.7 quality
           const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
           setRecipeImageUrl(compressedBase64);
           setUploadProgress(100);
@@ -228,11 +263,7 @@ export default function AdminDashboard() {
     } catch (err) {
       console.error("Image processing error:", err);
       setIsUploadingImage(false);
-      toast({ 
-        variant: "destructive", 
-        title: "Error", 
-        description: "इमेज प्रोसेस करने में समस्या आई।" 
-      });
+      toast({ variant: "destructive", title: "Error", description: "इमेज प्रोसेस करने में समस्या आई।" });
     }
   };
 
@@ -347,6 +378,15 @@ export default function AdminDashboard() {
     } catch (e) { toast({ variant: "destructive", title: "Error" }); }
   };
 
+  const handleUpdateViews = async (id: string) => {
+    const val = parseInt(manualCounts[id] || '0');
+    if (isNaN(val)) return;
+    try {
+      await setManualViewCount(db, id, val);
+      toast({ title: "व्यूज अपडेट कर दिए गए" });
+    } catch (e) { toast({ variant: "destructive", title: "Error" }); }
+  };
+
   if (!isLoaded) return null;
 
   return (
@@ -363,7 +403,7 @@ export default function AdminDashboard() {
 
       <main className="flex-1 p-6 max-w-5xl mx-auto w-full">
         {view === 'overview' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             <Card className={cn("p-8 text-center space-y-4 cursor-pointer rounded-[2.5rem] border-2 transition-all hover:scale-105 shadow-xl", isNight ? "bg-zinc-900 border-white/10" : "bg-white border-primary/10 shadow-lg")} onClick={() => setView('manage')}>
               <ClipboardList className="mx-auto w-10 h-10 text-primary" />
               <h3 className="font-bold">नुस्खे प्रबंधित करें</h3>
@@ -377,6 +417,94 @@ export default function AdminDashboard() {
               <h3 className="font-bold">सवालों के जवाब दें</h3>
               {questions.filter(q => !q.hasAnswer).length > 0 && <span className="bg-red-500 text-white px-2 py-0.5 rounded-full text-[10px] animate-pulse">New</span>}
             </Card>
+            <Card className={cn("p-8 text-center space-y-4 cursor-pointer rounded-[2.5rem] border-2 transition-all hover:scale-105 shadow-xl", isNight ? "bg-zinc-900 border-white/10" : "bg-white border-blue-500/20 shadow-lg")} onClick={() => setView('views')}>
+              <Eye className="mx-auto w-10 h-10 text-blue-500" />
+              <h3 className="font-bold">व्यूज मैनेजर</h3>
+              <p className="text-[10px] opacity-60">Total: {totalViewsAcrossAll}</p>
+            </Card>
+          </div>
+        )}
+
+        {view === 'views' && (
+          <div className="space-y-6 animate-in slide-in-from-right-4 duration-500 pb-20">
+            <div className="flex items-center justify-between">
+              <Button variant="ghost" onClick={() => setView('overview')}><ChevronLeft className="mr-2" /> पीछे</Button>
+              <div className="text-right">
+                <p className="text-xs uppercase font-black tracking-widest opacity-60">कुल दृश्य (Total Views)</p>
+                <h2 className="text-4xl font-black text-blue-500">{totalViewsAcrossAll}</h2>
+              </div>
+            </div>
+
+            <div className="flex flex-col md:flex-row gap-4">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 opacity-40" />
+                <Input 
+                  placeholder="नुस्खे का नाम खोजें..." 
+                  className={cn("pl-10 h-12 rounded-2xl", isNight ? "bg-zinc-900 border-white/10" : "")} 
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+              <Button 
+                variant="outline" 
+                className={cn("h-12 rounded-2xl gap-2", isNight ? "bg-zinc-900 border-white/10" : "")}
+                onClick={() => setSortOrder(prev => prev === 'high' ? 'low' : 'high')}
+              >
+                <ArrowUpDown className="w-4 h-4" />
+                {sortOrder === 'high' ? 'Highest First' : 'Lowest First'}
+              </Button>
+            </div>
+
+            <div className="grid gap-3">
+              {allRemediesForStats.map((r) => (
+                <Card key={r.id} className={cn("p-4 rounded-[2rem] border-2 transition-colors", isNight ? "bg-zinc-900 border-white/5" : "bg-white border-primary/5")}>
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <h4 className="font-bold text-lg leading-tight truncate">{r.title}</h4>
+                      <p className="text-[10px] uppercase font-black tracking-widest opacity-40 mt-1">{r.category} • ID: {r.id}</p>
+                    </div>
+                    
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="flex flex-col items-end mr-4">
+                        <span className="text-[10px] font-black uppercase opacity-40">वर्तमान दृश्य (Live)</span>
+                        <span className="text-2xl font-black text-blue-500">{r.viewCount}</span>
+                      </div>
+                      
+                      <div className="flex items-center gap-1.5">
+                        <Input 
+                          type="number"
+                          placeholder="0"
+                          className={cn("w-24 h-10 text-center rounded-xl", isNight ? "bg-zinc-800 border-white/10" : "")}
+                          value={manualCounts[r.id] !== undefined ? manualCounts[r.id] : ''}
+                          onChange={(e) => setManualCounts(prev => ({ ...prev, [r.id]: e.target.value }))}
+                        />
+                        <Button 
+                          size="icon" 
+                          className="h-10 w-10 bg-emerald-600 rounded-xl"
+                          onClick={() => handleUpdateViews(r.id)}
+                          disabled={manualCounts[r.id] === undefined}
+                        >
+                          <Save className="w-4 h-4 text-white" />
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-10 w-10 text-destructive hover:bg-destructive/10 rounded-xl"
+                          onClick={() => {
+                            if(confirm("Views को 0 करना चाहते हैं?")) {
+                              setManualViewCount(db, r.id, 0);
+                            }
+                          }}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+              {allRemediesForStats.length === 0 && <div className="p-20 text-center opacity-30 italic">कोई नुस्खा नहीं मिला</div>}
+            </div>
           </div>
         )}
 
@@ -430,7 +558,7 @@ export default function AdminDashboard() {
                   <Card key={idx} className={cn("p-6 rounded-[2.5rem] border-2 shadow-sm transition-colors", isNight ? "bg-zinc-900 border-white/10 text-white" : "bg-white border-accent/20")}>
                     <div className={cn("mb-6 border-b pb-4", isNight ? "border-white/10" : "")}>
                       <button 
-                        onClick={() => router.push(`/?remedyId=${group.remedyId}`)} 
+                        onClick={() => router.push(`/remedy/${group.remedyId}`)} 
                         className="text-left group/link flex items-center gap-2 cursor-pointer"
                       >
                         <MessageSquare className="w-5 h-5 text-accent" />
