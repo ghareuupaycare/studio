@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useMemo } from 'react';
@@ -6,6 +5,7 @@ import { Language, Theme } from '@/app/page';
 import { Remedy } from '@/lib/remedy-data';
 import { MainBanner } from './main-banner';
 import { CategoryCards } from './category-cards';
+import { AnnouncementTicker } from './announcement-ticker';
 
 interface HomeViewProps {
   lang: Language;
@@ -82,6 +82,7 @@ export const HomeView = ({ lang, theme, onSelectCategory, allRemedies }: HomeVie
   return (
     <div className="space-y-10 animate-in fade-in duration-700 w-full max-w-2xl px-4 sm:px-6 mx-auto">
       <MainBanner lang={lang} theme={theme} />
+      <AnnouncementTicker theme={theme} />
       <CategoryCards 
         categories={categories} 
         lang={lang} 

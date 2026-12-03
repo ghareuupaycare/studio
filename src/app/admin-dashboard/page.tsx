@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card';
 import { 
   LayoutDashboard, LogOut, PlusCircle, ChevronLeft, 
   ClipboardList, Moon, Sun, MessageSquare, Send, 
-  Trash2, Sparkles, ExternalLink, Eye, Search, ArrowUpDown, Save
+  Trash2, Sparkles, ExternalLink, Eye, Search, ArrowUpDown, Save, Megaphone
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useFirestore } from '@/firebase';
@@ -20,11 +20,14 @@ import { AdminForm } from '@/components/admin/admin-form';
 import { cn } from '@/lib/utils';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { postAdminReply } from '@/lib/chat-sync';
 import { listenToAllStats, setManualViewCount } from '@/lib/views-manager';
+import { listenToAnnouncement, saveAnnouncement, COLOR_PRESETS, AnnouncementSettings } from '@/lib/announcement-manager';
 import { REMEDIES as STATIC_REMEDIES } from '@/lib/remedy-data';
 
-type ViewState = 'overview' | 'manage' | 'add-recipe' | 'questions' | 'views';
+type ViewState = 'overview' | 'manage' | 'add-recipe' | 'questions' | 'views' | 'announcement';
 type Theme = 'cream' | 'night';
 
 const INITIAL_FORM_DATA = {
@@ -66,6 +69,11 @@ export default function AdminDashboard() {
   const [questions, setQuestions] = useState<any[]>([]);
   const [recipes, setRecipes] = useState<any[]>([]);
   const [viewStats, setViewStats] = useState<Record<string, any>>({});
+  const [announcementSettings, setAnnouncementSettings] = useState<AnnouncementSettings>({
+    text: '',
+    isActive: false,
+    colorPreset: 'neem'
+  });
   
   // Form States
   const [formData, setFormData] = useState(INITIAL_FORM_DATA);
@@ -116,10 +124,15 @@ export default function AdminDashboard() {
       setViewStats(stats);
     });
 
+    const unsubAnnouncement = listenToAnnouncement(db, (data) => {
+      if (data) setAnnouncementSettings(data);
+    });
+
     return () => { 
       unsubQuestions(); 
       unsubRecipes(); 
       unsubStats();
+      unsubAnnouncement();
     };
   }, [db]);
 
@@ -387,6 +400,15 @@ export default function AdminDashboard() {
     } catch (e) { toast({ variant: "destructive", title: "Error" }); }
   };
 
+  const handleAnnouncementSave = async () => {
+    try {
+      await saveAnnouncement(db, announcementSettings);
+      toast({ title: "घोषणा अपडेट कर दी गई!" });
+    } catch (e) {
+      toast({ variant: 'destructive', title: "Error", description: "सेव करने में विफल।" });
+    }
+  };
+
   if (!isLoaded) return null;
 
   return (
@@ -403,7 +425,7 @@ export default function AdminDashboard() {
 
       <main className="flex-1 p-6 max-w-5xl mx-auto w-full overflow-x-hidden">
         {view === 'overview' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             <Card className={cn("p-8 text-center space-y-4 cursor-pointer rounded-[2.5rem] border-2 transition-all hover:scale-105 shadow-xl", isNight ? "bg-zinc-900 border-white/10" : "bg-white border-primary/10 shadow-lg")} onClick={() => setView('manage')}>
               <ClipboardList className="mx-auto w-10 h-10 text-primary" />
               <h3 className="font-bold">नुस्खे प्रबंधित करें</h3>
@@ -421,6 +443,78 @@ export default function AdminDashboard() {
               <Eye className="mx-auto w-10 h-10 text-blue-500" />
               <h3 className="font-bold">व्यूज मैनेजर</h3>
               <p className={cn("text-[10px]", isNight ? "text-zinc-500" : "opacity-60")}>Total: {totalViewsAcrossAll}</p>
+            </Card>
+            <Card className={cn("p-8 text-center space-y-4 cursor-pointer rounded-[2.5rem] border-2 transition-all hover:scale-105 shadow-xl", isNight ? "bg-zinc-900 border-white/10" : "bg-white border-primary/10 shadow-lg")} onClick={() => setView('announcement')}>
+              <Megaphone className="mx-auto w-10 h-10 text-orange-500" />
+              <h3 className="font-bold">घोषणा पट्टी (Ticker)</h3>
+            </Card>
+          </div>
+        )}
+
+        {view === 'announcement' && (
+          <div className="space-y-6 animate-in slide-in-from-right-4 duration-500">
+            <Button variant="ghost" onClick={() => setView('overview')} className="mb-4"><ChevronLeft className="mr-2" /> पीछे</Button>
+            <Card className={cn("p-8 rounded-[2.5rem] border-2 shadow-xl", isNight ? "bg-zinc-900 border-white/10" : "bg-white border-primary/10 shadow-lg")}>
+              <div className="space-y-8">
+                <div className="flex items-center justify-between">
+                  <div className="space-y-1">
+                    <h2 className={cn("text-2xl font-black font-headline", isNight ? "text-white" : "text-primary")}>घोषणा पट्टी सेटिंग्स</h2>
+                    <p className="text-xs opacity-60">होम स्क्रीन पर स्क्रॉल होने वाला संदेश</p>
+                  </div>
+                  <div className="flex items-center space-x-3">
+                    <Label htmlFor="ticker-active" className="font-bold text-sm">प्रसारण चालू करें</Label>
+                    <Switch 
+                      id="ticker-active" 
+                      checked={announcementSettings.isActive} 
+                      onCheckedChange={(val) => setAnnouncementSettings(prev => ({ ...prev, isActive: val }))}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <Label className="font-bold">घोषणा का टेक्स्ट</Label>
+                  <Textarea 
+                    placeholder="अपनी घोषणा यहाँ लिखें..."
+                    value={announcementSettings.text}
+                    onChange={(e) => setAnnouncementSettings(prev => ({ ...prev, text: e.target.value }))}
+                    className={cn("min-h-[100px] rounded-2xl", isNight ? "bg-zinc-800 border-white/10 text-white placeholder:text-zinc-500" : "")}
+                  />
+                </div>
+
+                <div className="space-y-4">
+                  <Label className="font-bold">टेक्स्ट कलर प्रीसेट (Day Mode)</Label>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {Object.entries(COLOR_PRESETS).map(([key, data]) => (
+                      <button
+                        key={key}
+                        onClick={() => setAnnouncementSettings(prev => ({ ...prev, colorPreset: key }))}
+                        className={cn(
+                          "flex items-center gap-3 p-4 rounded-2xl border-2 transition-all text-left",
+                          announcementSettings.colorPreset === key 
+                            ? (isNight ? "border-white bg-white/10" : "border-primary bg-primary/5 shadow-md") 
+                            : (isNight ? "border-white/5 bg-zinc-800/50" : "border-primary/5 bg-muted/20")
+                        )}
+                      >
+                        <div className="w-6 h-6 rounded-full shadow-inner" style={{ backgroundColor: data.hex }} />
+                        <div className="flex flex-col">
+                          <span className={cn("text-sm font-black", isNight ? "text-white" : "text-primary")}>{data.label}</span>
+                          <span className="text-[10px] opacity-60 font-bold uppercase tracking-widest">{data.description}</span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                  <p className={cn("text-[10px] italic mt-2", isNight ? "text-zinc-500" : "text-muted-foreground")}>
+                    * नाइट मोड में टेक्स्ट अपने आप सफेद (White) दिखेगा ताकि डार्क बैकग्राउंड पर पढ़ने में आसानी हो।
+                  </p>
+                </div>
+
+                <Button 
+                  className="w-full h-14 bg-orange-500 hover:bg-orange-600 text-white rounded-2xl shadow-xl text-lg font-bold transition-all active:scale-95"
+                  onClick={handleAnnouncementSave}
+                >
+                  <Send className="mr-2 w-5 h-5" /> बदलाव सुरक्षित करें
+                </Button>
+              </div>
             </Card>
           </div>
         )}
