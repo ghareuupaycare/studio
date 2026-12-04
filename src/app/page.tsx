@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { REMEDIES as STATIC_REMEDIES, Remedy } from '@/lib/remedy-data';
 import { useFirestore } from '@/firebase';
 import { collection, onSnapshot, query, orderBy, where } from 'firebase/firestore';
+import { listenToAnnouncement, AnnouncementSettings } from '@/lib/announcement-manager';
 
 export type Language = 'hi' | 'en';
 export type Theme = 'cream' | 'night';
@@ -37,6 +38,7 @@ function GhareluUpayAppContent() {
 
   const [userId, setUserId] = useState<string>('');
   const [privateAnswers, setPrivateAnswers] = useState<any[]>([]);
+  const [announcementSettings, setAnnouncementSettings] = useState<AnnouncementSettings | null>(null);
 
   // Overlay States
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -50,68 +52,43 @@ function GhareluUpayAppContent() {
     return [...STATIC_REMEDIES, ...liveRecipes];
   }, [liveRecipes]);
 
-  // Robust History Sync - History state is the single source of truth after initial load
+  // Robust History Sync
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
       try {
         const state = event.state || {};
-        
-        // Synchronize all navigation states strictly from history state
         setSelectedCategoryId(state.categoryId || null);
         setSelectedIllnessId(state.illnessId || null);
         setSelectedRemedyId(state.remedyId || null);
         setIsDetailView(!!state.remedyId);
-
         setIsSearchOpen(state.overlay === 'search');
         setIsFavoritesOpen(state.overlay === 'favorites');
         setIsNotificationsOpen(state.overlay === 'notifications');
         setIsSidebarOpen(state.overlay === 'sidebar');
-        
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (e) {
         console.error("Back button handling failed", e);
       }
     };
-
     window.addEventListener('popstate', handlePopState);
-    
-    // Ensure Baseline Home Entry
     if (isLoaded) {
       if (!window.history.state || window.history.state.categoryId === undefined) {
-        window.history.replaceState({ 
-          categoryId: null, illnessId: null, remedyId: null, overlay: null 
-        }, '', '/');
+        window.history.replaceState({ categoryId: null, illnessId: null, remedyId: null, overlay: null }, '', '/');
       }
     }
-
     return () => window.removeEventListener('popstate', handlePopState);
   }, [isLoaded]);
 
-  // Handle Deep Link Landing with atomic multi-step stack building
+  // Handle Deep Link Landing
   useEffect(() => {
     if (isLoaded && urlRemedyId && allRemedies.length > 0 && !initialDeepLinkProcessed.current) {
       const remedy = allRemedies.find(r => r.id === urlRemedyId);
       if (remedy) {
         initialDeepLinkProcessed.current = true;
-        
-        // Reset and build the stack from bottom up
         window.history.replaceState({ categoryId: null, illnessId: null, remedyId: null, overlay: null }, '', '/');
-        
-        // Level 1: Category
-        window.history.pushState({ 
-          categoryId: remedy.categoryId, illnessId: null, remedyId: null, overlay: null 
-        }, '', '/');
-        
-        // Level 2: Remedy List
-        window.history.pushState({ 
-          categoryId: remedy.categoryId, illnessId: remedy.illnessId, remedyId: null, overlay: null 
-        }, '', '/');
-        
-        // Level 3: Remedy Detail (Final destination)
-        window.history.pushState({ 
-          categoryId: remedy.categoryId, illnessId: remedy.illnessId, remedyId: remedy.id, overlay: null 
-        }, '', `?remedyId=${remedy.id}`);
-
+        window.history.pushState({ categoryId: remedy.categoryId, illnessId: null, remedyId: null, overlay: null }, '', '/');
+        window.history.pushState({ categoryId: remedy.categoryId, illnessId: remedy.illnessId, remedyId: null, overlay: null }, '', '/');
+        window.history.pushState({ categoryId: remedy.categoryId, illnessId: remedy.illnessId, remedyId: remedy.id, overlay: null }, '', `?remedyId=${remedy.id}`);
         setSelectedCategoryId(remedy.categoryId);
         setSelectedIllnessId(remedy.illnessId);
         setSelectedRemedyId(remedy.id);
@@ -135,13 +112,10 @@ function GhareluUpayAppContent() {
     }
   }, []);
 
-  // Listen for recipes
+  // Persistent Listeners (Recipes + Announcement)
   useEffect(() => {
     if (!db) return;
-    const recipesRef = collection(db, 'recipes');
-    const q = query(recipesRef, orderBy('timestamp', 'desc'));
-    
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubRecipes = onSnapshot(query(collection(db, 'recipes'), orderBy('timestamp', 'desc')), (snapshot) => {
       const docs = snapshot.docs.map(doc => {
         const data = doc.data();
         return {
@@ -153,10 +127,7 @@ function GhareluUpayAppContent() {
           categoryId: data.mainCategory?.en?.toLowerCase().replace(/\s+/g, '_') || 'live',
           mainCategory: data.mainCategory,
           introduction: data.introduction,
-          doses: data.doses?.map((d: any) => ({
-            ageRange: d.ageRange,
-            dose: d.dose
-          })) || [],
+          doses: data.doses || [],
           ingredients: data.ingredients,
           preparation: data.preparation,
           usage: data.usage,
@@ -173,60 +144,43 @@ function GhareluUpayAppContent() {
       setLiveRecipes(docs);
     });
 
-    return () => unsubscribe();
+    const unsubAnnouncement = listenToAnnouncement(db, (data) => {
+      setAnnouncementSettings(data);
+    });
+
+    return () => {
+      unsubRecipes();
+      unsubAnnouncement();
+    };
   }, [db]);
 
   // Private Q&A Notifications
   useEffect(() => {
     if (!db || !userId) return;
-    const q = query(
-      collection(db, 'questions'),
-      where('userId', '==', userId),
-      where('hasAnswer', '==', true),
-      where('isRead', '==', false)
-    );
-
+    const q = query(collection(db, 'questions'), where('userId', '==', userId), where('hasAnswer', '==', true), where('isRead', '==', false));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       setPrivateAnswers(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     });
-
     return () => unsubscribe();
   }, [db, userId]);
 
-  // Initial Data Loading
+  // Initial Local Storage Loading
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    
     try {
       const savedFavs = localStorage.getItem('gharelu-favorites');
       if (savedFavs) setFavorites(JSON.parse(savedFavs));
-    } catch (e) { console.error("Favs load error", e); }
-
-    try {
       const savedReadIds = localStorage.getItem('gharelu-read-remedy-ids');
       if (savedReadIds) setReadRemedyIds(JSON.parse(savedReadIds));
-    } catch (e) { console.error("Read IDs load error", e); }
-
-    try {
       const savedLastCheck = localStorage.getItem('gharelu-last-check-time');
       if (savedLastCheck) setLastCheckedTime(parseInt(savedLastCheck));
-    } catch (e) { console.error("Last check load error", e); }
-    
+    } catch (e) { console.error("Initial load error", e); }
     setIsLoaded(true);
   }, []);
 
-  // Save changes
-  useEffect(() => {
-    if (isLoaded) {
-      try { localStorage.setItem('gharelu-favorites', JSON.stringify(favorites)); } catch (e) {}
-    }
-  }, [favorites, isLoaded]);
-
-  useEffect(() => {
-    if (isLoaded) {
-      try { localStorage.setItem('gharelu-read-remedy-ids', JSON.stringify(readRemedyIds)); } catch (e) {}
-    }
-  }, [readRemedyIds, isLoaded]);
+  // Save changes to localStorage
+  useEffect(() => { if (isLoaded) localStorage.setItem('gharelu-favorites', JSON.stringify(favorites)); }, [favorites, isLoaded]);
+  useEffect(() => { if (isLoaded) localStorage.setItem('gharelu-read-remedy-ids', JSON.stringify(readRemedyIds)); }, [readRemedyIds, isLoaded]);
 
   const latestRemedyTime = useMemo(() => {
     if (liveRecipes.length === 0) return 0;
@@ -238,120 +192,46 @@ function GhareluUpayAppContent() {
 
   const toggleLanguage = () => setLang((prev) => (prev === 'hi' ? 'en' : 'hi'));
   const toggleTheme = () => setTheme((prev) => (prev === 'cream' ? 'night' : 'cream'));
-
   const isNight = theme === 'night';
 
-  // Navigation Handlers
   const handleSelectCategory = (id: string) => {
-    setIsSearchOpen(false);
-    setIsFavoritesOpen(false);
-    setIsNotificationsOpen(false);
-    setIsSidebarOpen(false);
-    setSelectedCategoryId(id);
-    setSelectedIllnessId(null);
-    setSelectedRemedyId(null);
-    setIsDetailView(false);
+    setIsSearchOpen(false); setIsFavoritesOpen(false); setIsNotificationsOpen(false); setIsSidebarOpen(false);
+    setSelectedCategoryId(id); setSelectedIllnessId(null); setSelectedRemedyId(null); setIsDetailView(false);
     window.history.pushState({ categoryId: id, illnessId: null, remedyId: null, overlay: null }, '', '/');
   };
 
   const handleSelectIllness = (illnessId: string) => {
-    setIsSearchOpen(false);
-    setIsFavoritesOpen(false);
-    setIsNotificationsOpen(false);
-    setIsSidebarOpen(false);
-    setSelectedIllnessId(illnessId);
-    setSelectedRemedyId(null);
-    setIsDetailView(false);
+    setIsSearchOpen(false); setIsFavoritesOpen(false); setIsNotificationsOpen(false); setIsSidebarOpen(false);
+    setSelectedIllnessId(illnessId); setSelectedRemedyId(null); setIsDetailView(false);
     window.history.pushState({ categoryId: selectedCategoryId, illnessId: illnessId, remedyId: null, overlay: null }, '', '/');
   };
 
   const handleSelectRemedy = (remedyId: string, categoryId: string) => {
     const remedy = allRemedies.find(r => r.id === remedyId);
     if (!remedy) return;
-
-    // Manually ensure overlays are visually closed before pushing content stack
-    setIsSearchOpen(false);
-    setIsFavoritesOpen(false);
-    setIsNotificationsOpen(false);
-    setIsSidebarOpen(false);
-
+    setIsSearchOpen(false); setIsFavoritesOpen(false); setIsNotificationsOpen(false); setIsSidebarOpen(false);
     const iId = remedy.illnessId || null;
-    
-    // Check where we are. If coming from Home or Search (Level 0), push intermediate levels first.
     if (!selectedCategoryId) {
-       // Push Level 1 (Category List)
        window.history.pushState({ categoryId, illnessId: null, remedyId: null, overlay: null }, '', '/');
-       // Push Level 2 (Remedy List)
        window.history.pushState({ categoryId, illnessId: iId, remedyId: null, overlay: null }, '', '/');
     } else if (!selectedIllnessId && selectedCategoryId === categoryId) {
-       // At Level 1 (Category List), push Level 2 (Remedy List)
        window.history.pushState({ categoryId, illnessId: iId, remedyId: null, overlay: null }, '', '/');
     }
-
-    setSelectedCategoryId(categoryId);
-    setSelectedIllnessId(iId);
-    setSelectedRemedyId(remedyId);
-    setIsDetailView(true);
-    
-    // Push Level 3: Remedy Detail
+    setSelectedCategoryId(categoryId); setSelectedIllnessId(iId); setSelectedRemedyId(remedyId); setIsDetailView(true);
     window.history.pushState({ categoryId, illnessId: iId, remedyId, overlay: null }, '', `?remedyId=${remedyId}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Overlay Handlers
-  const handleOpenSearch = () => {
-    setIsSearchOpen(true);
-    window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'search' }, '', '');
-  };
-
-  const handleOpenFavorites = () => {
-    setIsFavoritesOpen(true);
-    window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'favorites' }, '', '');
-  };
-
-  const handleOpenNotifications = () => {
-    setIsNotificationsOpen(true);
-    const now = Date.now();
-    setLastCheckedTime(now);
-    try { localStorage.setItem('gharelu-last-check-time', now.toString()); } catch(e) {}
-    window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'notifications' }, '', '');
-  };
-
-  const handleOpenSidebar = () => {
-    setIsSidebarOpen(true);
-    window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'sidebar' }, '', '');
-  };
-
-  const handleCloseOverlay = () => {
-    try {
-      if (typeof window !== 'undefined') {
-        window.history.back();
-      }
-    } catch (e) {
-      console.error("Back navigation failed", e);
-    }
-  };
-
-  const handleToggleFavorite = (remedyId: string) => {
-    setFavorites(prev => prev.includes(remedyId) ? prev.filter(id => id !== remedyId) : [...prev, remedyId]);
-  };
-
-  const handleMarkAsRead = (remedyId: string) => {
-    if (!readRemedyIds.includes(remedyId)) {
-      setReadRemedyIds(prev => [...prev, remedyId]);
-    }
-  };
+  const handleOpenSearch = () => { setIsSearchOpen(true); window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'search' }, '', ''); };
+  const handleOpenFavorites = () => { setIsFavoritesOpen(true); window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'favorites' }, '', ''); };
+  const handleOpenNotifications = () => { setIsNotificationsOpen(true); const now = Date.now(); setLastCheckedTime(now); localStorage.setItem('gharelu-last-check-time', now.toString()); window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'notifications' }, '', ''); };
+  const handleOpenSidebar = () => { setIsSidebarOpen(true); window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'sidebar' }, '', ''); };
+  const handleCloseOverlay = () => window.history.back();
 
   const handleGoHome = () => {
-    setIsSearchOpen(false);
-    setIsFavoritesOpen(false);
-    setIsNotificationsOpen(false);
-    setIsSidebarOpen(false);
+    setIsSearchOpen(false); setIsFavoritesOpen(false); setIsNotificationsOpen(false); setIsSidebarOpen(false);
     if (!selectedCategoryId) return;
-    setSelectedCategoryId(null);
-    setSelectedIllnessId(null);
-    setSelectedRemedyId(null);
-    setIsDetailView(false);
+    setSelectedCategoryId(null); setSelectedIllnessId(null); setSelectedRemedyId(null); setIsDetailView(false);
     window.history.pushState({ categoryId: null, illnessId: null, remedyId: null, overlay: null }, '', '/');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -364,9 +244,7 @@ function GhareluUpayAppContent() {
       <TopBar 
         lang={lang} theme={theme} onToggleLanguage={toggleLanguage} onToggleTheme={toggleTheme} 
         onSelectRemedy={handleSelectRemedy} onOpenFavorites={handleOpenFavorites} onOpenNotifications={handleOpenNotifications}
-        onOpenSidebar={handleOpenSidebar} isSidebarOpen={isSidebarOpen} onSidebarOpenChange={(open) => {
-          if (!open && isSidebarOpen) handleCloseOverlay();
-        }}
+        onOpenSidebar={handleOpenSidebar} isSidebarOpen={isSidebarOpen} onSidebarOpenChange={(open) => { if (!open && isSidebarOpen) handleCloseOverlay(); }}
         hasFavorites={favorites.length > 0} hasNotifications={hasNewNotifications} allRemedies={allRemedies}
         onOpenSearch={handleOpenSearch} isSearchOpen={isSearchOpen} onCloseSearch={handleCloseOverlay}
       />
@@ -377,19 +255,19 @@ function GhareluUpayAppContent() {
             <div className="max-w-2xl mx-auto px-6">
               <CategoryDetailView 
                 categoryId={selectedCategoryId} lang={lang} theme={theme} onBack={handleCloseOverlay} 
-                favorites={favorites} onToggleFavorite={handleToggleFavorite} initialRemedyId={selectedRemedyId}
+                favorites={favorites} onToggleFavorite={(id) => setFavorites(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])} initialRemedyId={selectedRemedyId}
                 initialIllnessId={selectedIllnessId} onSelectRemedyId={(id) => id && handleSelectRemedy(id, selectedCategoryId)}
                 onSelectIllnessId={handleSelectIllness} onLevelChange={(level) => setIsDetailView(level === 3)} allRemedies={allRemedies}
               />
             </div>
           ) : (
-            <HomeView lang={lang} theme={theme} onSelectCategory={handleSelectCategory} allRemedies={allRemedies} />
+            <HomeView lang={lang} theme={theme} onSelectCategory={handleSelectCategory} allRemedies={allRemedies} announcementSettings={announcementSettings} />
           )}
         </div>
       </main>
 
       <FavoritesOverlay isOpen={isFavoritesOpen} onClose={handleCloseOverlay} lang={lang} theme={theme} favorites={favorites} onSelectRemedy={handleSelectRemedy} allRemedies={allRemedies} />
-      <NotificationsOverlay isOpen={isNotificationsOpen} onClose={handleCloseOverlay} lang={lang} theme={theme} unreadRemedies={unreadRemedies} onMarkAsRead={handleMarkAsRead} onSelectRemedy={handleSelectRemedy} privateAnswers={privateAnswers} db={db} />
+      <NotificationsOverlay isOpen={isNotificationsOpen} onClose={handleCloseOverlay} lang={lang} theme={theme} unreadRemedies={unreadRemedies} onMarkAsRead={(id) => setReadRemedyIds(prev => [...prev, id])} onSelectRemedy={handleSelectRemedy} privateAnswers={privateAnswers} db={db} />
       <BottomNav lang={lang} theme={theme} currentView={!selectedCategoryId ? 'home' : 'details'} onViewChange={handleGoHome} onOpenSearch={handleOpenSearch} enableScrollHide={isDetailView} />
     </div>
   );

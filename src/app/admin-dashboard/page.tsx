@@ -70,7 +70,7 @@ export default function AdminDashboard() {
   const [recipes, setRecipes] = useState<any[]>([]);
   const [viewStats, setViewStats] = useState<Record<string, any>>({});
   const [announcementSettings, setAnnouncementSettings] = useState<AnnouncementSettings>({
-    text: '',
+    text: { hi: '', en: '' },
     isActive: false,
     colorPreset: 'neem'
   });
@@ -471,14 +471,31 @@ export default function AdminDashboard() {
                   </div>
                 </div>
 
-                <div className="space-y-3">
-                  <Label className="font-bold">घोषणा का टेक्स्ट</Label>
-                  <Textarea 
-                    placeholder="अपनी घोषणा यहाँ लिखें..."
-                    value={announcementSettings.text}
-                    onChange={(e) => setAnnouncementSettings(prev => ({ ...prev, text: e.target.value }))}
-                    className={cn("min-h-[100px] rounded-2xl", isNight ? "bg-zinc-800 border-white/10 text-white placeholder:text-zinc-500" : "")}
-                  />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-3">
+                    <Label className="font-bold">घोषणा का टेक्स्ट (Hindi)</Label>
+                    <Textarea 
+                      placeholder="हिंदी संदेश यहाँ लिखें..."
+                      value={announcementSettings.text.hi}
+                      onChange={(e) => setAnnouncementSettings(prev => ({ 
+                        ...prev, 
+                        text: { ...prev.text, hi: e.target.value } 
+                      }))}
+                      className={cn("min-h-[100px] rounded-2xl", isNight ? "bg-zinc-800 border-white/10 text-white placeholder:text-zinc-500" : "")}
+                    />
+                  </div>
+                  <div className="space-y-3">
+                    <Label className="font-bold">Announcement Text (English)</Label>
+                    <Textarea 
+                      placeholder="Write English message here..."
+                      value={announcementSettings.text.en}
+                      onChange={(e) => setAnnouncementSettings(prev => ({ 
+                        ...prev, 
+                        text: { ...prev.text, en: e.target.value } 
+                      }))}
+                      className={cn("min-h-[100px] rounded-2xl", isNight ? "bg-zinc-800 border-white/10 text-white placeholder:text-zinc-500" : "")}
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-4">

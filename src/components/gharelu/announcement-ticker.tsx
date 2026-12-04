@@ -1,34 +1,44 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { useFirestore } from '@/firebase';
-import { listenToAnnouncement, COLOR_PRESETS, AnnouncementSettings } from '@/lib/announcement-manager';
+import React, { useState } from 'react';
 import { cn } from '@/lib/utils';
-import { Theme } from '@/app/page';
+import { Language, Theme } from '@/app/page';
+import { AnnouncementSettings } from '@/lib/announcement-manager';
 
 interface AnnouncementTickerProps {
+  settings: AnnouncementSettings | null;
+  lang: Language;
   theme: Theme;
 }
 
-export const AnnouncementTicker = ({ theme }: AnnouncementTickerProps) => {
-  const db = useFirestore();
-  const [settings, setSettings] = useState<AnnouncementSettings | null>(null);
+/**
+ * Static Color Mapping to prevent Tailwind Purging.
+ * These classes are now explicitly defined in a file Tailwind scans.
+ */
+const COLOR_MAP: Record<string, string> = {
+  red: 'text-red-600',
+  green: 'text-emerald-600',
+  neem: 'text-[#14532D]',
+  gold: 'text-amber-500',
+  blue: 'text-blue-600',
+};
+
+export const AnnouncementTicker = ({ settings, lang, theme }: AnnouncementTickerProps) => {
   const [isPaused, setIsPaused] = useState(false);
 
-  useEffect(() => {
-    if (!db) return;
-    return listenToAnnouncement(db, (data) => {
-      setSettings(data);
-    });
-  }, [db]);
+  if (!settings || !settings.isActive) {
+    return null;
+  }
 
-  if (!settings || !settings.isActive || !settings.text?.trim()) {
+  // Extract text for current language
+  const displayText = settings.text?.[lang] || '';
+  
+  if (!displayText.trim()) {
     return null;
   }
 
   const isNight = theme === 'night';
-  const colorData = COLOR_PRESETS[settings.colorPreset] || COLOR_PRESETS.neem;
-  const textColorClass = isNight ? 'text-white' : colorData.twClass;
+  const colorClass = isNight ? 'text-white' : (COLOR_MAP[settings.colorPreset] || COLOR_MAP.neem);
 
   return (
     <div 
@@ -42,16 +52,16 @@ export const AnnouncementTicker = ({ theme }: AnnouncementTickerProps) => {
         <div 
           className={cn(
             "flex marquee-container",
-            textColorClass,
+            colorClass,
           )}
           style={{
             animationPlayState: isPaused ? 'paused' : 'running',
           }}
         >
-          <span className="px-12 font-black text-[16px] tracking-wide whitespace-nowrap">{settings.text}</span>
-          <span className="px-12 font-black text-[16px] tracking-wide whitespace-nowrap">{settings.text}</span>
-          <span className="px-12 font-black text-[16px] tracking-wide whitespace-nowrap">{settings.text}</span>
-          <span className="px-12 font-black text-[16px] tracking-wide whitespace-nowrap">{settings.text}</span>
+          <span className="px-12 font-black text-[16px] tracking-wide whitespace-nowrap">{displayText}</span>
+          <span className="px-12 font-black text-[16px] tracking-wide whitespace-nowrap">{displayText}</span>
+          <span className="px-12 font-black text-[16px] tracking-wide whitespace-nowrap">{displayText}</span>
+          <span className="px-12 font-black text-[16px] tracking-wide whitespace-nowrap">{displayText}</span>
         </div>
       </div>
 

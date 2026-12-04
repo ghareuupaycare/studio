@@ -3,7 +3,10 @@
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 
 export interface AnnouncementSettings {
-  text: string;
+  text: {
+    hi: string;
+    en: string;
+  };
   isActive: boolean;
   colorPreset: string;
   lastUpdated?: any;
@@ -44,14 +47,28 @@ export const COLOR_PRESETS: Record<string, { label: string; description: string;
 
 export const ANNOUNCEMENT_DOC_PATH = 'settings/announcement';
 
+/**
+ * Listens to announcement settings and normalizes bilingual text.
+ */
 export function listenToAnnouncement(db: any, callback: (data: AnnouncementSettings | null) => void) {
   if (!db) return () => {};
   return onSnapshot(doc(db, ANNOUNCEMENT_DOC_PATH), (snap) => {
     if (snap.exists()) {
-      callback(snap.data() as AnnouncementSettings);
+      const data = snap.data();
+      // Handle legacy string text as Hindi
+      const normalizedText = typeof data.text === 'string' 
+        ? { hi: data.text, en: '' } 
+        : (data.text || { hi: '', en: '' });
+        
+      callback({
+        ...data,
+        text: normalizedText,
+        isActive: !!data.isActive,
+        colorPreset: data.colorPreset || 'neem'
+      } as AnnouncementSettings);
     } else {
       callback({
-        text: '',
+        text: { hi: '', en: '' },
         isActive: false,
         colorPreset: 'neem'
       });
