@@ -33,7 +33,6 @@ function GhareluUpayAppContent() {
   const [liveRecipes, setLiveRecipes] = useState<Remedy[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [readRemedyIds, setReadRemedyIds] = useState<string[]>([]);
-  const [lastCheckedTime, setLastCheckedTime] = useState<number>(0);
   const [isLoaded, setIsLoaded] = useState(false);
 
   const [userId, setUserId] = useState<string>('');
@@ -172,8 +171,6 @@ function GhareluUpayAppContent() {
       if (savedFavs) setFavorites(JSON.parse(savedFavs));
       const savedReadIds = localStorage.getItem('gharelu-read-remedy-ids');
       if (savedReadIds) setReadRemedyIds(JSON.parse(savedReadIds));
-      const savedLastCheck = localStorage.getItem('gharelu-last-check-time');
-      if (savedLastCheck) setLastCheckedTime(parseInt(savedLastCheck));
     } catch (e) { console.error("Initial load error", e); }
     setIsLoaded(true);
   }, []);
@@ -182,13 +179,21 @@ function GhareluUpayAppContent() {
   useEffect(() => { if (isLoaded) localStorage.setItem('gharelu-favorites', JSON.stringify(favorites)); }, [favorites, isLoaded]);
   useEffect(() => { if (isLoaded) localStorage.setItem('gharelu-read-remedy-ids', JSON.stringify(readRemedyIds)); }, [readRemedyIds, isLoaded]);
 
-  const latestRemedyTime = useMemo(() => {
-    if (liveRecipes.length === 0) return 0;
-    return Math.max(...liveRecipes.map(r => (r as any).timestamp || 0));
-  }, [liveRecipes]);
+  // "Latest 5" Candidate Pool Implementation
+  const unreadRemedies = useMemo(() => {
+    if (!isLoaded) return [];
+    
+    // 1. Sort all remedies by timestamp (newest first). Static remedies (no timestamp) are older.
+    const sorted = [...allRemedies].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    
+    // 2. Take only the top 5 most recent ones as the candidate pool
+    const latestFive = sorted.slice(0, 5);
+    
+    // 3. Filter out the ones the user has already read
+    return latestFive.filter(r => !readRemedyIds.includes(r.id));
+  }, [allRemedies, readRemedyIds, isLoaded]);
 
-  const hasNewNotifications = (isLoaded && latestRemedyTime > lastCheckedTime) || privateAnswers.length > 0;
-  const unreadRemedies = allRemedies.filter(r => !readRemedyIds.includes(r.id)).reverse();
+  const hasNewNotifications = unreadRemedies.length > 0 || privateAnswers.length > 0;
 
   const toggleLanguage = () => setLang((prev) => (prev === 'hi' ? 'en' : 'hi'));
   const toggleTheme = () => setTheme((prev) => (prev === 'cream' ? 'night' : 'cream'));
@@ -218,13 +223,13 @@ function GhareluUpayAppContent() {
        window.history.pushState({ categoryId, illnessId: iId, remedyId: null, overlay: null }, '', '/');
     }
     setSelectedCategoryId(categoryId); setSelectedIllnessId(iId); setSelectedRemedyId(remedyId); setIsDetailView(true);
-    window.history.pushState({ categoryId, illnessId: iId, remedyId, overlay: null }, '', `?remedyId=${remedyId}`);
+    window.history.pushState({ categoryId: categoryId, illnessId: iId, remedyId, overlay: null }, '', `?remedyId=${remedyId}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenSearch = () => { setIsSearchOpen(true); window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'search' }, '', ''); };
   const handleOpenFavorites = () => { setIsFavoritesOpen(true); window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'favorites' }, '', ''); };
-  const handleOpenNotifications = () => { setIsNotificationsOpen(true); const now = Date.now(); setLastCheckedTime(now); localStorage.setItem('gharelu-last-check-time', now.toString()); window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'notifications' }, '', ''); };
+  const handleOpenNotifications = () => { setIsNotificationsOpen(true); window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'notifications' }, '', ''); };
   const handleOpenSidebar = () => { setIsSidebarOpen(true); window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: selectedRemedyId, overlay: 'sidebar' }, '', ''); };
   const handleCloseOverlay = () => window.history.back();
 

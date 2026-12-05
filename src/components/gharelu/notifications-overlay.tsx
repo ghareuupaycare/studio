@@ -40,7 +40,6 @@ export const NotificationsOverlay = ({
     const categoryId = remedy.categoryId || 'fever_flu';
     onMarkAsRead(remedy.id);
     onSelectRemedy(remedy.id, categoryId);
-    // Removed onClose() call here to prevent redundant history.back()
   };
 
   const handlePrivateClick = async (item: any) => {
@@ -48,7 +47,6 @@ export const NotificationsOverlay = ({
       await updateDoc(doc(db, 'questions', item.id), { isRead: true });
     }
     onSelectRemedy(item.remedyId, 'live');
-    // Removed onClose() call here to prevent redundant history.back()
   };
 
   return (
@@ -100,7 +98,7 @@ export const NotificationsOverlay = ({
               <div className="space-y-4 pb-12">
                 <div className="flex items-center gap-2 px-2 py-1">
                   <Sparkles className="w-4 h-4 text-emerald-500" />
-                  <span className="text-[11px] font-black uppercase tracking-[0.2em] opacity-60">{isHindi ? 'नए नुस्खे' : 'New Remedies'}</span>
+                  <span className="text-[11px] font-black uppercase tracking-[0.2em] opacity-60">{isHindi ? 'ताज़ा अपडेट' : 'Fresh Updates'}</span>
                 </div>
                 <div className="grid grid-cols-1 gap-3">
                   {unreadRemedies.map((remedy) => (
@@ -116,6 +114,7 @@ export const NotificationsOverlay = ({
               <div className="flex flex-col items-center justify-center py-24 opacity-40 text-center space-y-4">
                 <MessageCircleOff className="w-20 h-20" />
                 <p className="font-black text-xl">{isHindi ? 'कोई नया अपडेट नहीं है' : 'No new updates'}</p>
+                <p className="text-xs">{isHindi ? 'हम जल्द ही नए नुस्खे जोड़ेंगे' : 'We will add new remedies soon'}</p>
               </div>
             )}
           </div>
