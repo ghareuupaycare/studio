@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card';
 import { 
   LayoutDashboard, LogOut, PlusCircle, ChevronLeft, 
   ClipboardList, Moon, Sun, MessageSquare, Send, 
-  Trash2, Sparkles, ExternalLink, Eye, Search, ArrowUpDown, Save, Megaphone
+  Trash2, Sparkles, ExternalLink, Eye, Search, ArrowUpDown, Save, Megaphone, ShoppingBag
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useFirestore } from '@/firebase';
@@ -26,8 +26,9 @@ import { postAdminReply } from '@/lib/chat-sync';
 import { listenToAllStats, setManualViewCount } from '@/lib/views-manager';
 import { listenToAnnouncement, saveAnnouncement, COLOR_PRESETS, AnnouncementSettings } from '@/lib/announcement-manager';
 import { REMEDIES as STATIC_REMEDIES } from '@/lib/remedy-data';
+import { AdminAffiliateManager } from '@/components/admin/admin-affiliate-manager';
 
-type ViewState = 'overview' | 'manage' | 'add-recipe' | 'questions' | 'views' | 'announcement';
+type ViewState = 'overview' | 'manage' | 'add-recipe' | 'questions' | 'views' | 'announcement' | 'affiliate';
 type Theme = 'cream' | 'night';
 
 const INITIAL_FORM_DATA = {
@@ -170,26 +171,40 @@ export default function AdminDashboard() {
     });
   }, [questions]);
 
-  // Combined Remedies for Stats View
-  const allRemediesForStats = useMemo(() => {
-    const combined = [
-      ...STATIC_REMEDIES.map(r => ({ id: r.id, title: r.name.hi, category: r.mainCategory?.hi || 'Static' })),
-      ...recipes.map(r => ({ id: r.id, title: r.remedyTitle?.hi, category: r.mainCategory?.hi || 'Live' }))
+  // Combined Remedies for Stats/Affiliate View
+  const allRemedies = useMemo(() => {
+    return [
+      ...STATIC_REMEDIES.map(r => ({ ...r, source: 'static' })),
+      ...recipes.map(r => ({ 
+        id: r.id, 
+        name: r.remedyTitle, 
+        mainCategory: r.mainCategory,
+        diseaseName: r.diseaseName,
+        ingredients: r.ingredients,
+        source: 'live' 
+      }))
     ];
+  }, [recipes]);
 
-    let filtered = combined;
+  const allRemediesForStats = useMemo(() => {
+    let filtered = allRemedies;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      filtered = combined.filter(r => r.title.toLowerCase().includes(q) || r.id.toLowerCase().includes(q));
+      filtered = allRemedies.filter(r => 
+        (r.name?.hi || '').toLowerCase().includes(q) || 
+        r.id.toLowerCase().includes(q)
+      );
     }
 
     return filtered.map(r => ({
       ...r,
+      title: r.name?.hi,
+      category: r.mainCategory?.hi || (r.source === 'static' ? 'Static' : 'Live'),
       viewCount: viewStats[r.id]?.viewCount || 0
     })).sort((a, b) => {
       return sortOrder === 'high' ? b.viewCount - a.viewCount : a.viewCount - b.viewCount;
     });
-  }, [recipes, viewStats, searchQuery, sortOrder]);
+  }, [allRemedies, viewStats, searchQuery, sortOrder]);
 
   const totalViewsAcrossAll = useMemo(() => {
     return Object.values(viewStats).reduce((sum, curr) => sum + (curr.viewCount || 0), 0);
@@ -448,6 +463,18 @@ export default function AdminDashboard() {
               <Megaphone className="mx-auto w-10 h-10 text-orange-500" />
               <h3 className="font-bold">घोषणा पट्टी (Ticker)</h3>
             </Card>
+            <Card className={cn("p-8 text-center space-y-4 cursor-pointer rounded-[2.5rem] border-2 transition-all hover:scale-105 shadow-xl", isNight ? "bg-zinc-900 border-amber-500/20" : "bg-white border-amber-500/20 shadow-lg")} onClick={() => setView('affiliate')}>
+              <ShoppingBag className="mx-auto w-10 h-10 text-amber-500" />
+              <h3 className="font-bold">आपकी आवश्यक सामग्री</h3>
+              <p className={cn("text-[10px]", isNight ? "text-zinc-500" : "opacity-60")}>सामग्री लिंक प्रबंधित करें</p>
+            </Card>
+          </div>
+        )}
+
+        {view === 'affiliate' && (
+          <div className="space-y-6 animate-in slide-in-from-right-4 duration-500">
+            <Button variant="ghost" onClick={() => setView('overview')} className="mb-4"><ChevronLeft className="mr-2" /> पीछे</Button>
+            <AdminAffiliateManager allRemedies={allRemedies} db={db} isNight={isNight} />
           </div>
         )}
 

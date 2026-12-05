@@ -32,6 +32,7 @@ import { stopSpeech } from '@/lib/audio-reader';
 import { RemedyActionBar } from './remedy-action-bar';
 import { RemedyHeroImage } from './remedy-hero-image';
 import { shouldIncrementView, incrementRemedyView, listenToRemedyStats } from '@/lib/views-manager';
+import { AffiliateLinksView } from './affiliate-links-view';
 
 interface RemedyDetailProps {
   remedy: Remedy;
@@ -572,6 +573,8 @@ export const RemedyDetail = ({ remedy, theme, lang, isFavorite, onToggleFavorite
           </div>
         </div>
       </div>
+
+      <AffiliateLinksView remedyId={remedy.id} db={db} lang={lang} theme={theme} />
 
       <RemedyActionBar remedy={remedy} lang={lang} />
 
