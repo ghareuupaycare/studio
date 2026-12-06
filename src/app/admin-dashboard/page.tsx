@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card';
 import { 
   LayoutDashboard, LogOut, PlusCircle, ChevronLeft, 
   ClipboardList, Moon, Sun, MessageSquare, Send, 
-  Trash2, Sparkles, ExternalLink, Eye, Search, ArrowUpDown, Save, Megaphone, ShoppingBag
+  Trash2, Sparkles, ExternalLink, Eye, Search, ArrowUpDown, Save, Megaphone, ShoppingBag, FileText
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useFirestore } from '@/firebase';
@@ -27,8 +27,9 @@ import { listenToAllStats, setManualViewCount } from '@/lib/views-manager';
 import { listenToAnnouncement, saveAnnouncement, COLOR_PRESETS, AnnouncementSettings } from '@/lib/announcement-manager';
 import { REMEDIES as STATIC_REMEDIES } from '@/lib/remedy-data';
 import { AdminAffiliateManager } from '@/components/admin/admin-affiliate-manager';
+import { AdminLegalManager } from '@/components/admin/admin-legal-manager';
 
-type ViewState = 'overview' | 'manage' | 'add-recipe' | 'questions' | 'views' | 'announcement' | 'affiliate';
+type ViewState = 'overview' | 'manage' | 'add-recipe' | 'questions' | 'views' | 'announcement' | 'affiliate' | 'legal';
 type Theme = 'cream' | 'night';
 
 const INITIAL_FORM_DATA = {
@@ -468,6 +469,18 @@ export default function AdminDashboard() {
               <h3 className="font-bold">आपकी आवश्यक सामग्री</h3>
               <p className={cn("text-[10px]", isNight ? "text-zinc-500" : "opacity-60")}>सामग्री लिंक प्रबंधित करें</p>
             </Card>
+            <Card className={cn("p-8 text-center space-y-4 cursor-pointer rounded-[2.5rem] border-2 transition-all hover:scale-105 shadow-xl", isNight ? "bg-zinc-900 border-white/10" : "bg-white border-primary/10 shadow-lg")} onClick={() => setView('legal')}>
+              <FileText className="mx-auto w-10 h-10 text-slate-500" />
+              <h3 className="font-bold">ऐप जानकारी व नीतियाँ</h3>
+              <p className={cn("text-[10px]", isNight ? "text-zinc-500" : "opacity-60")}>SIDEBAR मेनू एडिट करें</p>
+            </Card>
+          </div>
+        )}
+
+        {view === 'legal' && (
+          <div className="space-y-6 animate-in slide-in-from-right-4 duration-500">
+            <Button variant="ghost" onClick={() => setView('overview')} className="mb-4"><ChevronLeft className="mr-2" /> पीछे</Button>
+            <AdminLegalManager db={db} isNight={isNight} />
           </div>
         )}
 
