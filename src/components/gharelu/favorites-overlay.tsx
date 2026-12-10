@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogClose } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
 import { Heart, X, ChevronRight, HeartOff } from 'lucide-react';
 import { Remedy } from '@/lib/remedy-data';
 import { Language, Theme } from '@/app/page';
@@ -38,8 +38,6 @@ export const FavoritesOverlay = ({
   const handleResultClick = (remedy: Remedy) => {
     const categoryId = remedy.categoryId || 'fever_flu';
     onSelectRemedy(remedy.id, categoryId);
-    // Removed onClose() call here to prevent redundant history.back() 
-    // which was skipping the Detail view back to the list view.
   };
 
   return (
@@ -50,6 +48,9 @@ export const FavoritesOverlay = ({
           isNight ? "bg-[#0a110d] text-white" : "bg-[#FDFBF7] text-foreground"
         )}
       >
+        <DialogDescription className="sr-only">
+          View your saved favorite home remedies for quick access.
+        </DialogDescription>
         <div className={cn(
           "shrink-0 p-6 pt-10 pb-6 relative",
           isNight ? "bg-black/80 border-b border-white/10" : "bg-[#14532D] border-b border-white/10"

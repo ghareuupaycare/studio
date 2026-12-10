@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState } from 'react';
@@ -10,6 +9,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { cn } from '@/lib/utils';
 
@@ -76,6 +76,9 @@ export const PwaInstallItem = ({ isNight, isHindi }: PwaInstallItemProps) => {
           "max-w-[90vw] w-[350px] rounded-3xl border-none p-6",
           isNight ? "bg-zinc-900 text-white" : "bg-[#FDFBF7] text-foreground"
         )}>
+          <DialogDescription className="sr-only">
+            Instructions on how to install the Gharelu Upay app on your device.
+          </DialogDescription>
           <DialogHeader>
             <DialogTitle className="text-xl font-headline font-black text-center mb-4">
               {isHindi ? 'ऐप कैसे इंस्टॉल करें?' : 'How to Install?'}

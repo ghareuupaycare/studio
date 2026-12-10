@@ -6,6 +6,7 @@ import {
   Trash2, Edit3, X, Paperclip, MoreVertical, Sparkles, Loader2, Info
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Card } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -41,15 +42,22 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
     setUser(getStoredUser());
     if (!db) return;
 
+    // Use a simple query to avoid composite index requirements
     const q = query(
       collection(db, 'posts'),
       where('status', '==', 'approved'),
-      orderBy('timestamp', 'desc'),
-      limit(20)
+      limit(50)
     );
 
     const unsubscribe = onSnapshot(q, (snap) => {
-      setPosts(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post)));
+      // Sort client-side to bypass index error
+      const fetchedPosts = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post))
+        .sort((a, b) => {
+          const timeA = a.timestamp?.toMillis() || 0;
+          const timeB = b.timestamp?.toMillis() || 0;
+          return timeB - timeA;
+        });
+      setPosts(fetchedPosts.slice(0, 20));
       setIsLoadingPosts(false);
     });
 
@@ -157,6 +165,7 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
 const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang: Language, theme: Theme, db: any }) => {
   const isNight = theme === 'night';
   const isHindi = lang === 'hi';
+  const { toast } = useToast();
   const [isLiked, setIsLiked] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -165,22 +174,31 @@ const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang
   const formattedDate = post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleDateString(isHindi ? 'hi-IN' : 'en-US', { day: 'numeric', month: 'short' }) : '';
 
   const handleLike = async () => {
-    if (!user) return;
+    if (!user) {
+      toast({ title: isHindi ? "लॉगिन करें" : "Please Login" });
+      return;
+    }
     const liked = await toggleLike(db, post.id, user.uniqueId);
     setIsLiked(liked);
   };
 
   const handleAddComment = async () => {
-    if (!commentText.trim() || !user) return;
+    if (!commentText.trim() || !user) {
+      if (!user) toast({ title: isHindi ? "लॉगिन करें" : "Please Login" });
+      return;
+    }
     await addComment(db, post.id, user, commentText);
     setCommentText('');
   };
 
   useEffect(() => {
     if (showComments && db) {
-      const q = query(collection(db, 'comments'), where('postId', '==', post.id), orderBy('timestamp', 'asc'));
+      // Avoid orderby with where to bypass index requirements
+      const q = query(collection(db, 'comments'), where('postId', '==', post.id));
       const unsub = onSnapshot(q, (snap) => {
-        setComments(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment)));
+        const fetchedComments = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment))
+          .sort((a, b) => (a.timestamp?.toMillis() || 0) - (b.timestamp?.toMillis() || 0));
+        setComments(fetchedComments);
       });
       return unsub;
     }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Dialog, DialogContent, DialogTitle, DialogClose } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Search, ChevronRight, X, Mic, MicOff, Loader2 } from 'lucide-react';
 import { Remedy } from '@/lib/remedy-data';
@@ -142,8 +142,6 @@ export const SearchOverlay = ({ isOpen, onClose, lang, theme, onSelectRemedy, al
     const categoryId = remedy.categoryId || 'fever_flu';
     onSelectRemedy(remedy.id, categoryId);
     setQuery('');
-    // Removed onClose() call here to prevent redundant history.back() 
-    // which was skipping the Detail view back to the list view.
   };
 
   // Utility to highlight matching words in text
@@ -185,6 +183,9 @@ export const SearchOverlay = ({ isOpen, onClose, lang, theme, onSelectRemedy, al
           isNight ? "bg-[#0a110d] text-white" : "bg-[#FDFBF7] text-foreground"
         )}
       >
+        <DialogDescription className="sr-only">
+          Search for Ayurvedic home remedies by typing or using voice search.
+        </DialogDescription>
         <div className={cn(
           "shrink-0 p-6 pt-10 relative",
           isNight ? "bg-black/60 border-b border-white/10" : "bg-primary border-b border-white/10"

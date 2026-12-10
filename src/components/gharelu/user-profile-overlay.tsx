@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Dialog, DialogContent, DialogTitle, DialogClose } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -114,6 +114,9 @@ export const UserProfileOverlay = ({ isOpen, onClose, lang, theme }: UserProfile
         "fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-md p-0 border-none rounded-[2.5rem] shadow-2xl overflow-hidden z-[200]",
         isNight ? "bg-[#0a110d] text-white" : "bg-[#FDFBF7]"
       )}>
+        <DialogDescription className="sr-only">
+          User profile and authentication settings. Create or login to your Gharelu Upay account.
+        </DialogDescription>
         <div className={cn("p-6 pt-10 relative", isNight ? "bg-black/60" : "bg-[#14532D]")}>
           <button onClick={onClose} className="absolute top-4 right-6 text-accent"><X className="w-8 h-8 stroke-[3]" /></button>
           <div className="flex items-center gap-4">
@@ -148,7 +151,7 @@ export const UserProfileOverlay = ({ isOpen, onClose, lang, theme }: UserProfile
               <div className="space-y-2">
                 <Label className="text-xs font-black uppercase opacity-40 ml-1">{isHindi ? 'आपका नाम' : 'Display Name'}</Label>
                 <Input 
-                  placeholder={isHindi ? "उदा: इरफ़ान खान" : "e.g. Irfan Khan"} 
+                  placeholder={isHindi ? "उदा: नाजो" : "e.g. Nazo"} 
                   className={inputClass} 
                   required 
                   value={formData.displayName}
@@ -158,7 +161,7 @@ export const UserProfileOverlay = ({ isOpen, onClose, lang, theme }: UserProfile
               <div className="space-y-2">
                 <Label className="text-xs font-black uppercase opacity-40 ml-1">{isHindi ? 'यूनिक ID' : 'Unique ID'}</Label>
                 <Input 
-                  placeholder={isHindi ? "उदा: irfan123" : "e.g. irfan123"} 
+                  placeholder={isHindi ? "उदा: nazo123" : "e.g. nazo123"} 
                   className={inputClass} 
                   required 
                   value={formData.uniqueId}
@@ -199,7 +202,7 @@ export const UserProfileOverlay = ({ isOpen, onClose, lang, theme }: UserProfile
               <div className="space-y-2">
                 <Label className="text-xs font-black uppercase opacity-40 ml-1">{isHindi ? 'यूनिक ID' : 'Unique ID'}</Label>
                 <Input 
-                  placeholder="irfan123" 
+                  placeholder="nazo123" 
                   className={inputClass} 
                   required 
                   value={formData.uniqueId}

@@ -7,13 +7,13 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { 
   Check, X, Trash2, Heart, MessageSquare, AlertTriangle, 
-  ShieldAlert, EyeOff, MessageCircle, Sparkles, Loader2, Search
+  ShieldAlert, EyeOff, MessageCircle, Sparkles, Loader2, Search, Send
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useFirestore } from '@/firebase';
 import { 
   collection, query, where, orderBy, onSnapshot, 
-  updateDoc, doc, deleteDoc, serverTimestamp 
+  updateDoc, doc, deleteDoc, serverTimestamp, limit
 } from 'firebase/firestore';
 import { Post, Comment, addComment } from '@/lib/post-manager';
 import { useToast } from '@/hooks/use-toast';
@@ -33,14 +33,26 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
   useEffect(() => {
     if (!db) return;
     setIsLoading(true);
+    
+    // Simplified query to bypass composite index requirements
     const q = query(
       collection(db, 'posts'),
       where('status', '==', tab),
-      orderBy('timestamp', 'desc')
+      limit(100)
     );
 
     const unsub = onSnapshot(q, (snap) => {
-      setPosts(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post)));
+      // Sort client-side to avoid index error
+      const fetchedPosts = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post))
+        .sort((a, b) => {
+          const timeA = a.timestamp?.toMillis() || 0;
+          const timeB = b.timestamp?.toMillis() || 0;
+          return timeB - timeA;
+        });
+      setPosts(fetchedPosts);
+      setIsLoading(false);
+    }, (error) => {
+      console.error("Post manager sync error:", error);
       setIsLoading(false);
     });
 
@@ -105,7 +117,7 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
             <div key={post.id} className={cn("p-6 rounded-[2rem] border-2 space-y-4", isNight ? "bg-white/5 border-white/5" : "bg-primary/5 border-primary/5")}>
               <div className="flex justify-between items-start">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center text-white font-bold">{post.authorName[0]}</div>
+                  <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center text-white font-bold">{post.authorName ? post.authorName[0] : 'U'}</div>
                   <div>
                     <h4 className="font-bold text-sm">@{post.authorId} — {post.authorName}</h4>
                     <p className="text-[10px] opacity-40 uppercase font-black tracking-widest">{post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleString() : ''}</p>

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Dialog, DialogContent, DialogTitle, DialogClose } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
 import { Bell, ChevronRight, Sparkles, MessageCircleOff, X, MessageCircle } from 'lucide-react';
 import { Remedy } from '@/lib/remedy-data';
 import { Language, Theme } from '@/app/page';
@@ -57,6 +57,9 @@ export const NotificationsOverlay = ({
           isNight ? "bg-[#0a110d] text-white" : "bg-[#FDFBF7] text-foreground"
         )}
       >
+        <DialogDescription className="sr-only">
+          Stay updated with latest home remedies and replies from Vaidya Ji.
+        </DialogDescription>
         <div className={cn("shrink-0 p-6 pt-10 relative", isNight ? "bg-black/60 border-b border-white/10" : "bg-[#14532D] border-b border-white/10")}>
           <div className="absolute top-4 right-6">
             <DialogClose asChild>
