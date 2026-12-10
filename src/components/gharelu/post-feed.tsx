@@ -17,6 +17,7 @@ import { getStoredUser } from '@/lib/user-auth';
 import { Language, Theme } from '@/app/page';
 import { cn, toEnglishDigits } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { getChatUserId } from '@/lib/chat-sync';
 
 interface PostFeedProps {
   lang: Language;
@@ -82,16 +83,36 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
   };
 
   const handleSubmit = async () => {
-    if (!text.trim() || !user || !db) {
-      if (!user) toast({ title: isHindi ? "लॉगिन करें" : "Please Login" });
-      return;
-    }
+    if (!text.trim() || !db) return;
+
     setIsSubmitting(true);
+    
+    // Anonymous identity fallback
+    const anonymousUser = {
+      uniqueId: getChatUserId(),
+      displayName: isHindi ? 'अनाम यूज़र' : 'Guest'
+    };
+    
+    const finalAuthor = user || anonymousUser;
+
     try {
-      await createPost(db, user, text, photos);
+      await createPost(db, finalAuthor, text, photos);
       setText('');
       setPhotos([]);
-      toast({ title: isHindi ? "पोस्ट भेज दी गई!" : "Post Submitted!", description: isHindi ? "अनुमोदन के बाद यह सार्वजनिक होगी।" : "It will be public after approval." });
+      toast({ 
+        title: isHindi ? "पोस्ट भेज दी गई!" : "Post Submitted!", 
+        description: isHindi ? "अनुमोदन के बाद यह सार्वजनिक होगी।" : "It will be public after approval." 
+      });
+
+      // Show the optional tip about profile
+      const hasSeenPrompt = localStorage.getItem('gharelu_post_prompt_shown');
+      if (!user && !hasSeenPrompt) {
+        toast({
+          title: isHindi ? "प्रोफाइल बनाएं (वैकल्पिक)" : "Create Profile (Optional)",
+          description: isHindi ? "अपनी पहचान सुरक्षित करने के लिए 'Profile' आइकन पर क्लिक करें।" : "Click the 'Profile' icon to secure your identity.",
+        });
+        localStorage.setItem('gharelu_post_prompt_shown', 'true');
+      }
     } catch (e) {
       toast({ variant: "destructive", title: "Error" });
     } finally {
@@ -101,7 +122,7 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
 
   const cardClass = cn(
     "rounded-[2rem] border-2 shadow-sm mb-4 transition-all",
-    isNight ? "bg-zinc-900 border-white/5 text-white" : "bg-white border-primary/5"
+    isNight ? "bg-zinc-950 border-white/5 text-white" : "bg-white border-primary/5"
   );
 
   return (
@@ -174,20 +195,18 @@ const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang
   const formattedDate = post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleDateString(isHindi ? 'hi-IN' : 'en-US', { day: 'numeric', month: 'short' }) : '';
 
   const handleLike = async () => {
-    if (!user) {
-      toast({ title: isHindi ? "लॉगिन करें" : "Please Login" });
-      return;
-    }
-    const liked = await toggleLike(db, post.id, user.uniqueId);
+    const uid = user?.uniqueId || getChatUserId();
+    const liked = await toggleLike(db, post.id, uid);
     setIsLiked(liked);
   };
 
   const handleAddComment = async () => {
-    if (!commentText.trim() || !user) {
-      if (!user) toast({ title: isHindi ? "लॉगिन करें" : "Please Login" });
-      return;
-    }
-    await addComment(db, post.id, user, commentText);
+    if (!commentText.trim()) return;
+    const finalUser = user || { 
+      uniqueId: getChatUserId(), 
+      displayName: isHindi ? 'अनाम' : 'Guest' 
+    };
+    await addComment(db, post.id, finalUser, commentText);
     setCommentText('');
   };
 
@@ -212,7 +231,7 @@ const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang
       <div className="p-6 space-y-4">
         <div className="flex justify-between items-start">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">{post.authorName[0]}</div>
+            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">{post.authorName ? post.authorName[0] : 'U'}</div>
             <div>
               <h4 className="font-bold text-[15px] leading-tight">{post.authorName}</h4>
               <p className="text-[10px] opacity-40 uppercase font-black tracking-widest">{formattedDate} {post.edited && '• Edited'}</p>
@@ -243,7 +262,7 @@ const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang
             </button>
             <button className="opacity-40 hover:text-blue-500 transition-colors"><Share2 className="w-6 h-6" /></button>
           </div>
-          <button onClick={() => toggleFavoritePost(db, post.id, user?.uniqueId)} className="opacity-40 hover:text-red-500"><Heart className="w-6 h-6" /></button>
+          <button onClick={() => toggleFavoritePost(db, post.id, user?.uniqueId || getChatUserId())} className="opacity-40 hover:text-red-500"><Heart className="w-6 h-6" /></button>
         </div>
 
         {showComments && (
