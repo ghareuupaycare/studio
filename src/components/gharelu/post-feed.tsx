@@ -3,16 +3,33 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Plus, Image as ImageIcon, Send, Heart, MessageCircle, Share2, 
-  Trash2, Edit3, X, Paperclip, MoreVertical, Sparkles, Loader2, Info
+  Trash2, Edit3, X, Paperclip, MoreVertical, Sparkles, Loader2, Info, ThumbsUp, Pencil
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Card } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { 
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { useFirestore } from '@/firebase';
 import { collection, query, where, orderBy, onSnapshot, limit } from 'firebase/firestore';
-import { Post, Comment, createPost, compressImage, toggleLike, toggleFavoritePost, addComment } from '@/lib/post-manager';
+import { 
+  Post, Comment, createPost, compressImage, toggleLike, 
+  toggleFavoritePost, addComment, deletePost, updatePost,
+  deleteComment, updateComment, incrementShareCount
+} from '@/lib/post-manager';
 import { getStoredUser } from '@/lib/user-auth';
 import { Language, Theme } from '@/app/page';
 import { cn, toEnglishDigits } from '@/lib/utils';
@@ -23,9 +40,11 @@ import { UserProfileOverlay } from './user-profile-overlay';
 interface PostFeedProps {
   lang: Language;
   theme: Theme;
+  favorites: string[];
+  onToggleFavorite: (id: string) => void;
 }
 
-export const PostFeed = ({ lang, theme }: PostFeedProps) => {
+export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedProps) => {
   const isNight = theme === 'night';
   const isHindi = lang === 'hi';
   const db = useFirestore();
@@ -38,8 +57,6 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingPosts, setIsLoadingPosts] = useState(true);
   const [isPromptOpen, setIsPromptOpen] = useState(false);
-  
-  const [activeComments, setActiveComments] = useState<string | null>(null);
 
   useEffect(() => {
     const currentUser = getStoredUser();
@@ -48,7 +65,6 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
 
     const myId = currentUser?.uniqueId || getChatUserId();
 
-    // Fetch both approved posts AND pending posts to filter user's own locally
     const q = query(
       collection(db, 'posts'),
       where('status', 'in', ['approved', 'pending']),
@@ -56,7 +72,6 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
     );
 
     const unsubscribe = onSnapshot(q, (snap) => {
-      // Filter locally to include approved and ONLY my pending
       const fetchedPosts = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post))
         .filter(post => post.status === 'approved' || post.authorId === myId)
         .sort((a, b) => {
@@ -90,16 +105,8 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
 
   const handleSubmit = async () => {
     if (!text.trim() || !db) return;
-
     setIsSubmitting(true);
-    
-    // Anonymous identity fallback
-    const anonymousUser = {
-      uniqueId: getChatUserId(),
-      displayName: isHindi ? 'अनाम यूज़र' : 'Guest'
-    };
-    
-    const finalAuthor = user || anonymousUser;
+    const finalAuthor = user || { uniqueId: getChatUserId(), displayName: isHindi ? 'अनाम यूज़र' : 'Guest' };
 
     try {
       await createPost(db, finalAuthor, text, photos);
@@ -110,7 +117,6 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
         description: isHindi ? "अनुमोदन के बाद यह सार्वजनिक होगी।" : "It will be public after approval." 
       });
 
-      // Show Registration Prompt if not logged in and not shown before
       const hasSeenPrompt = localStorage.getItem('gharelu_registration_prompt_shown');
       if (!user && !hasSeenPrompt) {
         setIsPromptOpen(true);
@@ -130,7 +136,6 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
 
   return (
     <div className="space-y-6 max-w-xl mx-auto pb-20 animate-in fade-in duration-500">
-      {/* Composer */}
       <Card className={cn(cardClass, "p-5 border-accent/20")}>
         <div className="flex gap-3 items-start">
           <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center text-white shrink-0"><Plus /></div>
@@ -141,7 +146,6 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
               value={text}
               onChange={e => setText(e.target.value)}
             />
-            
             {photos.length > 0 && (
               <div className="flex gap-2">
                 {photos.map((p, i) => (
@@ -152,7 +156,6 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
                 ))}
               </div>
             )}
-
             <div className="flex items-center justify-between pt-2 border-t border-white/5">
               <label className="cursor-pointer p-2 hover:bg-accent/10 rounded-full transition-colors text-accent">
                 <input type="file" accept="image/*" multiple hidden onChange={handlePhotoSelect} />
@@ -172,29 +175,22 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
         </div>
       </Card>
 
-      {/* Feed */}
       <div className="space-y-4">
         {isLoadingPosts ? (
           <div className="py-20 text-center opacity-30"><Loader2 className="w-10 h-10 animate-spin mx-auto" /></div>
         ) : posts.length === 0 ? (
           <div className="py-20 text-center opacity-30 italic">{isHindi ? 'अभी कोई पोस्ट नहीं है' : 'No posts yet'}</div>
         ) : posts.map(post => (
-          <PostCard key={post.id} post={post} user={user} lang={lang} theme={theme} db={db} />
+          <PostCard key={post.id} post={post} user={user} lang={lang} theme={theme} db={db} favorites={favorites} onToggleFavorite={onToggleFavorite} />
         ))}
       </div>
 
-      <UserProfileOverlay 
-        isOpen={isPromptOpen} 
-        onClose={() => setIsPromptOpen(false)} 
-        lang={lang} 
-        theme={theme} 
-        initialMode="prompt"
-      />
+      <UserProfileOverlay isOpen={isPromptOpen} onClose={() => setIsPromptOpen(false)} lang={lang} theme={theme} initialMode="prompt" />
     </div>
   );
 };
 
-const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang: Language, theme: Theme, db: any }) => {
+const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite }: any) => {
   const isNight = theme === 'night';
   const isHindi = lang === 'hi';
   const { toast } = useToast();
@@ -202,23 +198,68 @@ const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentText, setCommentText] = useState('');
+  const [editingPost, setEditingPost] = useState<any>(null);
+  const [editingComment, setEditingComment] = useState<any>(null);
+
+  const currentUserId = user?.uniqueId || getChatUserId();
+  const isAuthor = post.authorId === currentUserId;
+  const isFavorite = favorites.includes(`post:${post.id}`);
 
   const formattedDate = post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleDateString(isHindi ? 'hi-IN' : 'en-US', { day: 'numeric', month: 'short' }) : '';
 
+  useEffect(() => {
+    if (db) {
+      const likeRef = doc(db, 'post_interactions', `${currentUserId}_like_${post.id}`);
+      onSnapshot(likeRef, (snap) => setIsLiked(snap.exists()));
+    }
+  }, [db, post.id, currentUserId]);
+
   const handleLike = async () => {
-    const uid = user?.uniqueId || getChatUserId();
-    const liked = await toggleLike(db, post.id, uid);
-    setIsLiked(liked);
+    await toggleLike(db, post.id, currentUserId);
   };
 
   const handleAddComment = async () => {
     if (!commentText.trim()) return;
-    const finalUser = user || { 
-      uniqueId: getChatUserId(), 
-      displayName: isHindi ? 'अनाम' : 'Guest' 
-    };
-    await addComment(db, post.id, finalUser, commentText);
+    const finalUser = user || { uniqueId: getChatUserId(), displayName: isHindi ? 'अनाम' : 'Guest' };
+    
+    if (editingComment) {
+      await updateComment(db, editingComment.id, commentText);
+      setEditingComment(null);
+    } else {
+      await addComment(db, post.id, finalUser, commentText);
+    }
     setCommentText('');
+  };
+
+  const handleShare = async () => {
+    const shareData = {
+      title: isHindi ? 'घरेलू उपाय केयर पोस्ट' : 'Gharelu Upay Care Post',
+      text: post.text,
+      url: window.location.origin + `/?remedyId=post:${post.id}`
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+        await incrementShareCount(db, post.id);
+      } else {
+        navigator.clipboard.writeText(shareData.url);
+        toast({ title: isHindi ? "लिंक कॉपी हो गया" : "Link Copied" });
+      }
+    } catch (e) {}
+  };
+
+  const handleDeletePost = async () => {
+    if (confirm(isHindi ? "क्या आप इस पोस्ट को डिलीट करना चाहते हैं?" : "Delete this post?")) {
+      await deletePost(db, post.id);
+      toast({ title: isHindi ? "पोस्ट डिलीट कर दी गई" : "Post Deleted" });
+    }
+  };
+
+  const handleUpdatePost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await updatePost(db, post.id, editingPost.text, editingPost.photos);
+    setEditingPost(null);
+    toast({ title: isHindi ? "पोस्ट अपडेट हो गई" : "Post Updated" });
   };
 
   useEffect(() => {
@@ -244,7 +285,9 @@ const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang
             <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">{post.authorName ? post.authorName[0] : 'U'}</div>
             <div>
               <h4 className="font-bold text-[15px] leading-tight">{post.authorName}</h4>
-              <p className="text-[10px] opacity-40 uppercase font-black tracking-widest">{formattedDate} {post.edited && '• Edited'}</p>
+              <p className="text-[10px] opacity-40 uppercase font-black tracking-widest">
+                {formattedDate} {post.edited && <span className="text-accent ml-1">• Edited</span>}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -253,7 +296,26 @@ const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang
                 {isHindi ? 'पेंडिंग' : 'Pending'}
               </span>
             )}
-            <button className="opacity-20 hover:opacity-100"><MoreVertical className="w-5 h-5" /></button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="opacity-20 hover:opacity-100 p-1"><MoreVertical className="w-5 h-5" /></button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className={cn("rounded-xl border-2", isNight ? "bg-zinc-900 border-white/10 text-white" : "bg-white border-primary/5")}>
+                {isAuthor && (
+                  <>
+                    <DropdownMenuItem onClick={() => setEditingPost({ text: post.text, photos: post.photos })} className="gap-2 font-bold cursor-pointer">
+                      <Pencil className="w-4 h-4" /> {isHindi ? 'एडिट करें' : 'Edit'}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleDeletePost} className="gap-2 font-bold text-destructive cursor-pointer">
+                      <Trash2 className="w-4 h-4" /> {isHindi ? 'डिलीट करें' : 'Delete'}
+                    </DropdownMenuItem>
+                  </>
+                )}
+                <DropdownMenuItem className="gap-2 font-bold cursor-pointer" onClick={() => toast({ title: "Reported" })}>
+                  <Info className="w-4 h-4" /> {isHindi ? 'रिपोर्ट करें' : 'Report'}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
@@ -261,7 +323,7 @@ const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang
 
         {post.photos && post.photos.length > 0 && (
           <div className={cn("grid gap-2 overflow-hidden rounded-2xl", post.photos.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
-            {post.photos.map((url, i) => (
+            {post.photos.map((url: string, i: number) => (
               <img key={i} src={url} className="w-full aspect-square object-cover" />
             ))}
           </div>
@@ -269,27 +331,41 @@ const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang
 
         <div className="flex items-center justify-between pt-4 border-t border-white/5">
           <div className="flex items-center gap-6">
-            <button onClick={handleLike} className={cn("flex items-center gap-1.5 transition-all active:scale-125", isLiked ? "text-emerald-500" : "opacity-40")}>
-              <Heart className={cn("w-6 h-6", isLiked && "fill-current")} />
+            <button onClick={handleLike} className={cn("flex items-center gap-1.5 transition-all active:scale-125", isLiked ? "text-primary" : "opacity-40")}>
+              <ThumbsUp className={cn("w-6 h-6", isLiked && "fill-current")} />
               {post.counts.likes > 0 && <span className="text-xs font-black">{toEnglishDigits(post.counts.likes)}</span>}
             </button>
             <button onClick={() => setShowComments(!showComments)} className={cn("flex items-center gap-1.5 transition-all", showComments ? "text-accent" : "opacity-40")}>
               <MessageCircle className="w-6 h-6" />
               {post.counts.comments > 0 && <span className="text-xs font-black">{toEnglishDigits(post.counts.comments)}</span>}
             </button>
-            <button className="opacity-40 hover:text-blue-500 transition-colors"><Share2 className="w-6 h-6" /></button>
+            <button onClick={handleShare} className="opacity-40 hover:text-blue-500 transition-colors flex items-center gap-1.5">
+              <Share2 className="w-6 h-6" />
+              {post.counts.shares > 0 && <span className="text-xs font-black">{toEnglishDigits(post.counts.shares)}</span>}
+            </button>
           </div>
-          <button onClick={() => toggleFavoritePost(db, post.id, user?.uniqueId || getChatUserId())} className="opacity-40 hover:text-red-500"><Heart className="w-6 h-6" /></button>
+          <button onClick={() => onToggleFavorite(`post:${post.id}`)} className={cn("transition-all active:scale-125", isFavorite ? "text-accent" : "opacity-40")}>
+            <Heart className={cn("w-6 h-6", isFavorite && "fill-current")} />
+          </button>
         </div>
 
         {showComments && (
           <div className="space-y-4 pt-4 mt-4 border-t border-white/5 animate-in slide-in-from-top-2 duration-300">
             <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
               {comments.map(c => (
-                <div key={c.id} className={cn("p-3 rounded-2xl", c.isVaidyaJi ? "bg-accent/10 border border-accent/20" : "bg-primary/5")}>
-                  <div className="flex items-center gap-2 mb-1">
-                    {c.isVaidyaJi && <div className="bg-accent p-0.5 rounded-full"><Sparkles className="w-2.5 h-2.5 text-white" /></div>}
-                    <span className={cn("text-[11px] font-black uppercase tracking-widest", c.isVaidyaJi ? "text-accent" : "opacity-40")}>{c.authorName}</span>
+                <div key={c.id} className={cn("p-3 rounded-2xl group/comment", c.isVaidyaJi ? "bg-accent/10 border border-accent/20" : "bg-primary/5")}>
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center gap-2">
+                      {c.isVaidyaJi && <div className="bg-accent p-0.5 rounded-full"><Sparkles className="w-2.5 h-2.5 text-white" /></div>}
+                      <span className={cn("text-[11px] font-black uppercase tracking-widest", c.isVaidyaJi ? "text-accent" : "opacity-40")}>{c.authorName}</span>
+                      {c.edited && <span className="text-[9px] opacity-30 italic">Edited</span>}
+                    </div>
+                    {c.authorId === currentUserId && (
+                      <div className="flex gap-2 opacity-0 group-hover/comment:opacity-100 transition-opacity">
+                        <button onClick={() => { setEditingComment(c); setCommentText(c.text); }} className="text-accent p-1"><Pencil className="w-3 h-3" /></button>
+                        <button onClick={() => deleteComment(db, post.id, c.id)} className="text-destructive p-1"><Trash2 className="w-3 h-3" /></button>
+                      </div>
+                    )}
                   </div>
                   <p className="text-sm font-medium">{c.text}</p>
                 </div>
@@ -307,6 +383,18 @@ const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang
           </div>
         )}
       </div>
+
+      {/* Edit Post Modal */}
+      <Dialog open={!!editingPost} onOpenChange={() => setEditingPost(null)}>
+        <DialogContent className={cn("max-w-md rounded-3xl", isNight ? "bg-zinc-900 text-white" : "bg-white")}>
+          <DialogHeader><DialogTitle>{isHindi ? 'पोस्ट एडिट करें' : 'Edit Post'}</DialogTitle></DialogHeader>
+          <DialogDescription className="sr-only">Edit your post text and photos.</DialogDescription>
+          <form onSubmit={handleUpdatePost} className="space-y-4">
+            <Textarea value={editingPost?.text} onChange={e => setEditingPost({...editingPost, text: e.target.value})} className="min-h-[120px]" />
+            <Button type="submit" className="w-full bg-accent text-white">{isHindi ? 'बदलाव सेव करें' : 'Save Changes'}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 };

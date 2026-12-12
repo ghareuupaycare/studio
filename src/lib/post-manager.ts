@@ -99,6 +99,14 @@ export async function updatePost(db: any, postId: string, text: string, photos: 
 }
 
 /**
+ * Delete a post
+ */
+export async function deletePost(db: any, postId: string) {
+  if (!db) return;
+  return deleteDoc(doc(db, 'posts', postId));
+}
+
+/**
  * Add a comment
  */
 export async function addComment(db: any, postId: string, author: any, text: string, isVaidyaJi: boolean = false) {
@@ -115,6 +123,29 @@ export async function addComment(db: any, postId: string, author: any, text: str
 
   return updateDoc(doc(db, 'posts', postId), {
     'counts.comments': increment(1)
+  });
+}
+
+/**
+ * Update a comment
+ */
+export async function updateComment(db: any, commentId: string, text: string) {
+  if (!db) return;
+  return updateDoc(doc(db, 'comments', commentId), {
+    text,
+    edited: true,
+    lastUpdated: serverTimestamp()
+  });
+}
+
+/**
+ * Delete a comment
+ */
+export async function deleteComment(db: any, postId: string, commentId: string) {
+  if (!db) return;
+  await deleteDoc(doc(db, 'comments', commentId));
+  return updateDoc(doc(db, 'posts', postId), {
+    'counts.comments': increment(-1)
   });
 }
 
@@ -152,4 +183,14 @@ export async function toggleFavoritePost(db: any, postId: string, userId: string
     await setDoc(favRef, { type: 'favorite', userId, postId, timestamp: serverTimestamp() });
     return true;
   }
+}
+
+/**
+ * Increment Share Count
+ */
+export async function incrementShareCount(db: any, postId: string) {
+  if (!db) return;
+  return updateDoc(doc(db, 'posts', postId), {
+    'counts.shares': increment(1)
+  });
 }

@@ -37,8 +37,6 @@ function GhareluUpayAppContent() {
   const [readRemedyIds, setReadRemedyIds] = useState<string[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
-  const [userId, setUserId] = useState<string>('');
-  const [privateAnswers, setPrivateAnswers] = useState<any[]>([]);
   const [announcementSettings, setAnnouncementSettings] = useState<AnnouncementSettings | null>(null);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -74,18 +72,24 @@ function GhareluUpayAppContent() {
   }, [isLoaded]);
 
   useEffect(() => {
-    if (isLoaded && urlRemedyId && allRemedies.length > 0 && !initialDeepLinkProcessed.current) {
-      const remedy = allRemedies.find(r => r.id === urlRemedyId);
-      if (remedy) {
+    if (isLoaded && urlRemedyId && !initialDeepLinkProcessed.current) {
+      if (urlRemedyId.startsWith('post:')) {
+        setIsPostsView(true);
         initialDeepLinkProcessed.current = true;
-        window.history.replaceState({ categoryId: null, illnessId: null, remedyId: null, overlay: null }, '', '/');
-        window.history.pushState({ categoryId: remedy.categoryId, illnessId: null, remedyId: null, overlay: null }, '', '/');
-        window.history.pushState({ categoryId: remedy.categoryId, illnessId: remedy.illnessId, remedyId: null, overlay: null }, '', '/');
-        window.history.pushState({ categoryId: remedy.categoryId, illnessId: remedy.illnessId, remedyId: remedy.id, overlay: null }, '', `?remedyId=${remedy.id}`);
-        setSelectedCategoryId(remedy.categoryId);
-        setSelectedIllnessId(remedy.illnessId);
-        setSelectedRemedyId(remedy.id);
-        setIsDetailView(true);
+        // In a real app, we might want to scroll to post.id = urlRemedyId.split(':')[1]
+      } else {
+        const remedy = allRemedies.find(r => r.id === urlRemedyId);
+        if (remedy) {
+          initialDeepLinkProcessed.current = true;
+          window.history.replaceState({ categoryId: null, illnessId: null, remedyId: null, overlay: null }, '', '/');
+          window.history.pushState({ categoryId: remedy.categoryId, illnessId: null, remedyId: null, overlay: null }, '', '/');
+          window.history.pushState({ categoryId: remedy.categoryId, illnessId: remedy.illnessId, remedyId: null, overlay: null }, '', '/');
+          window.history.pushState({ categoryId: remedy.categoryId, illnessId: remedy.illnessId, remedyId: remedy.id, overlay: null }, '', `?remedyId=${remedy.id}`);
+          setSelectedCategoryId(remedy.categoryId);
+          setSelectedIllnessId(remedy.illnessId);
+          setSelectedRemedyId(remedy.id);
+          setIsDetailView(true);
+        }
       }
     }
   }, [urlRemedyId, allRemedies, isLoaded]);
@@ -119,7 +123,9 @@ function GhareluUpayAppContent() {
         } as Remedy;
       }));
     });
-    return () => unsubRecipes();
+
+    const unsubAnnounce = listenToAnnouncement(db, setAnnouncementSettings);
+    return () => { unsubRecipes(); unsubAnnounce(); };
   }, [db]);
 
   useEffect(() => {
@@ -134,10 +140,14 @@ function GhareluUpayAppContent() {
   useEffect(() => { if (isLoaded) localStorage.setItem('gharelu-favorites', JSON.stringify(favorites)); }, [favorites, isLoaded]);
   useEffect(() => { if (isLoaded) localStorage.setItem('gharelu-read-remedy-ids', JSON.stringify(readRemedyIds)); }, [readRemedyIds, isLoaded]);
 
-  const unreadRemedies = useMemo(() => {
+  const latestFiveRemedies = useMemo(() => {
     const sorted = [...allRemedies].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-    return sorted.slice(0, 5).filter(r => !readRemedyIds.includes(r.id));
-  }, [allRemedies, readRemedyIds]);
+    return sorted.slice(0, 5);
+  }, [allRemedies]);
+
+  const unreadRemedies = useMemo(() => {
+    return latestFiveRemedies.filter(r => !readRemedyIds.includes(r.id));
+  }, [latestFiveRemedies, readRemedyIds]);
 
   const hasNewNotifications = unreadRemedies.length > 0;
 
@@ -174,7 +184,14 @@ function GhareluUpayAppContent() {
       <main className={cn("flex-1 w-full relative pt-20 pb-24", theme === 'night' ? "bg-black" : "bg-[#FDFBF7]")}>
         <div className="w-full">
           {isPostsView ? (
-            <div className="max-w-2xl mx-auto px-6"><PostFeed lang={lang} theme={theme} /></div>
+            <div className="max-w-2xl mx-auto px-6">
+              <PostFeed 
+                lang={lang} 
+                theme={theme} 
+                favorites={favorites} 
+                onToggleFavorite={id => setFavorites(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])}
+              />
+            </div>
           ) : selectedCategoryId ? (
             <div className="max-w-2xl mx-auto px-6">
               <CategoryDetailView 
@@ -190,7 +207,22 @@ function GhareluUpayAppContent() {
         </div>
       </main>
 
-      <FavoritesOverlay isOpen={isFavoritesOpen} onClose={() => setIsFavoritesOpen(false)} lang={lang} theme={theme} favorites={favorites} onSelectRemedy={(id, cat) => { setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); setIsFavoritesOpen(false); }} allRemedies={allRemedies} />
+      <FavoritesOverlay 
+        isOpen={isFavoritesOpen} 
+        onClose={() => setIsFavoritesOpen(false)} 
+        lang={lang} 
+        theme={theme} 
+        favorites={favorites} 
+        onSelectRemedy={(id, cat) => { 
+          if (id.startsWith('post:')) {
+            setIsPostsView(true);
+            setIsFavoritesOpen(false);
+          } else {
+            setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); setIsFavoritesOpen(false); 
+          }
+        }} 
+        allRemedies={allRemedies} 
+      />
       <NotificationsOverlay isOpen={isNotificationsOpen} onClose={() => setIsNotificationsOpen(false)} lang={lang} theme={theme} unreadRemedies={unreadRemedies} onMarkAsRead={id => setReadRemedyIds(prev => [...prev, id])} onSelectRemedy={(id, cat) => { setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); setIsNotificationsOpen(false); }} privateAnswers={[]} db={db} />
       <BottomNav lang={lang} theme={theme} currentView={isPostsView ? 'posts' : !selectedCategoryId ? 'home' : 'details'} onViewChange={v => v === 'home' ? handleGoHome() : handleGoPosts()} onOpenSearch={() => setIsSearchOpen(true)} enableScrollHide={isDetailView} />
     </div>
