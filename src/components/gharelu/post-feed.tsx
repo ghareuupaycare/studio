@@ -24,7 +24,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { useFirestore } from '@/firebase';
-import { collection, query, where, orderBy, onSnapshot, limit } from 'firebase/firestore';
+import { collection, query, where, orderBy, onSnapshot, limit, doc } from 'firebase/firestore';
 import { 
   Post, Comment, createPost, compressImage, toggleLike, 
   toggleFavoritePost, addComment, deletePost, updatePost,
