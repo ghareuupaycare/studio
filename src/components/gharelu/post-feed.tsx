@@ -18,6 +18,7 @@ import { Language, Theme } from '@/app/page';
 import { cn, toEnglishDigits } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { getChatUserId } from '@/lib/chat-sync';
+import { UserProfileOverlay } from './user-profile-overlay';
 
 interface PostFeedProps {
   lang: Language;
@@ -36,29 +37,34 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
   const [photos, setPhotos] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingPosts, setIsLoadingPosts] = useState(true);
+  const [isPromptOpen, setIsPromptOpen] = useState(false);
   
   const [activeComments, setActiveComments] = useState<string | null>(null);
 
   useEffect(() => {
-    setUser(getStoredUser());
+    const currentUser = getStoredUser();
+    setUser(currentUser);
     if (!db) return;
 
-    // Use a simple query to avoid composite index requirements
+    const myId = currentUser?.uniqueId || getChatUserId();
+
+    // Fetch both approved posts AND pending posts to filter user's own locally
     const q = query(
       collection(db, 'posts'),
-      where('status', '==', 'approved'),
-      limit(50)
+      where('status', 'in', ['approved', 'pending']),
+      limit(100)
     );
 
     const unsubscribe = onSnapshot(q, (snap) => {
-      // Sort client-side to bypass index error
+      // Filter locally to include approved and ONLY my pending
       const fetchedPosts = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post))
+        .filter(post => post.status === 'approved' || post.authorId === myId)
         .sort((a, b) => {
           const timeA = a.timestamp?.toMillis() || 0;
           const timeB = b.timestamp?.toMillis() || 0;
           return timeB - timeA;
         });
-      setPosts(fetchedPosts.slice(0, 20));
+      setPosts(fetchedPosts.slice(0, 50));
       setIsLoadingPosts(false);
     });
 
@@ -104,14 +110,11 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
         description: isHindi ? "अनुमोदन के बाद यह सार्वजनिक होगी।" : "It will be public after approval." 
       });
 
-      // Show the optional tip about profile
-      const hasSeenPrompt = localStorage.getItem('gharelu_post_prompt_shown');
+      // Show Registration Prompt if not logged in and not shown before
+      const hasSeenPrompt = localStorage.getItem('gharelu_registration_prompt_shown');
       if (!user && !hasSeenPrompt) {
-        toast({
-          title: isHindi ? "प्रोफाइल बनाएं (वैकल्पिक)" : "Create Profile (Optional)",
-          description: isHindi ? "अपनी पहचान सुरक्षित करने के लिए 'Profile' आइकन पर क्लिक करें।" : "Click the 'Profile' icon to secure your identity.",
-        });
-        localStorage.setItem('gharelu_post_prompt_shown', 'true');
+        setIsPromptOpen(true);
+        localStorage.setItem('gharelu_registration_prompt_shown', 'true');
       }
     } catch (e) {
       toast({ variant: "destructive", title: "Error" });
@@ -155,7 +158,7 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
                 <input type="file" accept="image/*" multiple hidden onChange={handlePhotoSelect} />
                 <Paperclip className="w-5 h-5" />
               </label>
-              <Button onClick={handleSubmit} disabled={isSubmitting || !text.trim()} className="bg-accent hover:bg-accent/90 text-white rounded-full px-6 h-9 font-black uppercase text-[11px] tracking-widest shadow-lg">
+              <Button onClick={handleSubmit} disabled={isSubmitting || !text.trim()} className="bg-accent hover:bg-accent/90 text-white rounded-full px-6 h-9 font-black uppercase text-[11px] tracking-widest shadow-lg active:scale-95 transition-all">
                 {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : (isHindi ? 'पोस्ट करें' : 'Post')}
               </Button>
             </div>
@@ -179,6 +182,14 @@ export const PostFeed = ({ lang, theme }: PostFeedProps) => {
           <PostCard key={post.id} post={post} user={user} lang={lang} theme={theme} db={db} />
         ))}
       </div>
+
+      <UserProfileOverlay 
+        isOpen={isPromptOpen} 
+        onClose={() => setIsPromptOpen(false)} 
+        lang={lang} 
+        theme={theme} 
+        initialMode="prompt"
+      />
     </div>
   );
 };
@@ -212,7 +223,6 @@ const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang
 
   useEffect(() => {
     if (showComments && db) {
-      // Avoid orderby with where to bypass index requirements
       const q = query(collection(db, 'comments'), where('postId', '==', post.id));
       const unsub = onSnapshot(q, (snap) => {
         const fetchedComments = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment))
@@ -237,7 +247,14 @@ const PostCard = ({ post, user, lang, theme, db }: { post: Post, user: any, lang
               <p className="text-[10px] opacity-40 uppercase font-black tracking-widest">{formattedDate} {post.edited && '• Edited'}</p>
             </div>
           </div>
-          <button className="opacity-20 hover:opacity-100"><MoreVertical className="w-5 h-5" /></button>
+          <div className="flex items-center gap-2">
+            {post.status === 'pending' && (
+              <span className="px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-500 text-[10px] font-black uppercase tracking-widest border border-orange-500/20">
+                {isHindi ? 'पेंडिंग' : 'Pending'}
+              </span>
+            )}
+            <button className="opacity-20 hover:opacity-100"><MoreVertical className="w-5 h-5" /></button>
+          </div>
         </div>
 
         <p className="text-[16px] leading-relaxed whitespace-pre-wrap">{post.text}</p>

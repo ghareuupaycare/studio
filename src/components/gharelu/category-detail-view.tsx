@@ -1,12 +1,13 @@
-
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Language, Theme } from '@/app/page';
 import { cn, toEnglishDigits } from '@/lib/utils';
 import { ChevronLeft, ArrowRight } from 'lucide-react';
 import { Remedy } from '@/lib/remedy-data';
 import { RemedyDetail } from './remedy-detail';
+import { getStoredUser } from '@/lib/user-auth';
+import { UserProfileOverlay } from './user-profile-overlay';
 
 interface CategoryDetailViewProps {
   categoryId: string;
@@ -39,6 +40,7 @@ export const CategoryDetailView = ({
 }: CategoryDetailViewProps) => {
   const isHindi = lang === 'hi';
   const isNight = theme === 'night';
+  const [isPromptOpen, setIsPromptOpen] = useState(false);
 
   const selectedIllnessId = initialIllnessId || (initialRemedyId ? allRemedies.find(r => r.id === initialRemedyId)?.illnessId : null) || null;
   
@@ -46,6 +48,18 @@ export const CategoryDetailView = ({
     if (!initialRemedyId) return null;
     return allRemedies.find(r => r.id === initialRemedyId) || null;
   }, [initialRemedyId, allRemedies]);
+
+  const handleToggleFavoriteWithPrompt = (id: string) => {
+    onToggleFavorite(id);
+    
+    // Suggest registration on first favorite if not logged in
+    const user = getStoredUser();
+    const hasSeenPrompt = localStorage.getItem('gharelu_registration_prompt_shown');
+    if (!user && !hasSeenPrompt) {
+      setIsPromptOpen(true);
+      localStorage.setItem('gharelu_registration_prompt_shown', 'true');
+    }
+  };
 
   const activeCategoryMeta = useMemo(() => {
     const meta: Record<string, any> = {
@@ -224,9 +238,17 @@ export const CategoryDetailView = ({
           theme={theme} 
           lang={lang} 
           isFavorite={favorites.includes(selectedRemedy.id)}
-          onToggleFavorite={() => onToggleFavorite(selectedRemedy.id)}
+          onToggleFavorite={() => handleToggleFavoriteWithPrompt(selectedRemedy.id)}
         />
       )}
+
+      <UserProfileOverlay 
+        isOpen={isPromptOpen} 
+        onClose={() => setIsPromptOpen(false)} 
+        lang={lang} 
+        theme={theme} 
+        initialMode="prompt"
+      />
     </div>
   );
 };
