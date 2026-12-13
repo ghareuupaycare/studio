@@ -308,25 +308,36 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
         throw new Error('Share not supported');
       }
     } catch (e) {
-      if (navigator.clipboard) {
-        try {
+      // Safe fallback for clipboard
+      try {
+        if (navigator.clipboard) {
           await navigator.clipboard.writeText(shareUrl);
           toast({ title: isHindi ? "लिंक कॉपी हो गया" : "Link Copied" });
           await incrementShareCount(db, post.id);
-        } catch (clipErr) {
-          console.error("Failed to copy to clipboard", clipErr);
         }
+      } catch (clipErr) {
+        console.error("Clipboard failure", clipErr);
       }
     }
   };
 
   const handleDeletePost = async () => {
+    if (!db) {
+      toast({ variant: "destructive", title: "System Error", description: "Database connection not ready." });
+      return;
+    }
+
     if (confirm(isHindi ? "क्या आप इस पोस्ट को डिलीट करना चाहते हैं?" : "Delete this post?")) {
       try {
         await deletePost(db, post.id);
         toast({ title: isHindi ? "पोस्ट डिलीट कर दी गई" : "Post Deleted" });
-      } catch (e) {
-        toast({ variant: "destructive", title: "Error deleting post" });
+      } catch (e: any) {
+        console.error("Post delete error:", e);
+        toast({ 
+          variant: "destructive", 
+          title: isHindi ? "डिलीट करने में विफल" : "Delete Failed",
+          description: e.message || "Permission denied or network issue."
+        });
       }
     }
   };
@@ -339,16 +350,21 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
         title: isHindi ? "पोस्ट रिपोर्ट कर दी गई" : "Post Reported", 
         description: isHindi ? "हम इसकी समीक्षा करेंगे।" : "We will review it shortly."
       });
-    } catch (e) {
-      toast({ variant: "destructive", title: "Error reporting post" });
+    } catch (e: any) {
+      toast({ variant: "destructive", title: "Error", description: e.message });
     }
   };
 
   const handleUpdatePost = async (e: React.FormEvent) => {
     e.preventDefault();
-    await updatePost(db, post.id, editingPost.text, editingPost.photos);
-    setEditingPost(null);
-    toast({ title: isHindi ? "पोस्ट अपडेट हो गई" : "Post Updated" });
+    if (!db) return;
+    try {
+      await updatePost(db, post.id, editingPost.text, editingPost.photos);
+      setEditingPost(null);
+      toast({ title: isHindi ? "पोस्ट अपडेट हो गई" : "Post Updated" });
+    } catch (e: any) {
+      toast({ variant: "destructive", title: "Update Failed", description: e.message });
+    }
   };
 
   useEffect(() => {
