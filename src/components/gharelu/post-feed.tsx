@@ -327,18 +327,16 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
       return;
     }
 
-    if (confirm(isHindi ? "क्या आप इस पोस्ट को डिलीट करना चाहते हैं?" : "Delete this post?")) {
-      try {
-        await deletePost(db, post.id);
-        toast({ title: isHindi ? "पोस्ट डिलीट कर दी गई" : "Post Deleted" });
-      } catch (e: any) {
-        console.error("Post delete error:", e);
-        toast({ 
-          variant: "destructive", 
-          title: isHindi ? "डिलीट करने में विफल" : "Delete Failed",
-          description: e.message || "Permission denied or network issue."
-        });
-      }
+    try {
+      await deletePost(db, post.id);
+      toast({ title: isHindi ? "पोस्ट डिलीट कर दी गई" : "Post Deleted" });
+    } catch (e: any) {
+      console.error("Post delete error:", e);
+      toast({ 
+        variant: "destructive", 
+        title: isHindi ? "डिलीट करने में विफल" : "Delete Failed",
+        description: e.message || "Permission denied or network issue."
+      });
     }
   };
 
@@ -415,15 +413,33 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
               <DropdownMenuContent align="end" className={cn("rounded-xl border-2 z-[150]", isNight ? "bg-zinc-900 border-white/10 text-white" : "bg-white border-primary/5 shadow-xl")}>
                 {isAuthor ? (
                   <>
-                    <DropdownMenuItem onClick={() => setEditingPost({ text: post.text, photos: post.photos })} className="gap-2 font-bold cursor-pointer h-10">
+                    <DropdownMenuItem 
+                      onSelect={(e) => {
+                        e.preventDefault();
+                        setEditingPost({ text: post.text, photos: post.photos });
+                      }} 
+                      className="gap-2 font-bold cursor-pointer h-10"
+                    >
                       <Pencil className="w-4 h-4" /> {isHindi ? 'एडिट करें' : 'Edit'}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={handleDeletePost} className="gap-2 font-bold text-destructive cursor-pointer h-10">
+                    <DropdownMenuItem 
+                      onSelect={(e) => {
+                        e.preventDefault();
+                        handleDeletePost();
+                      }} 
+                      className="gap-2 font-bold text-destructive cursor-pointer h-10"
+                    >
                       <Trash2 className="w-4 h-4" /> {isHindi ? 'डिलीट करें' : 'Delete'}
                     </DropdownMenuItem>
                   </>
                 ) : (
-                  <DropdownMenuItem className="gap-2 font-bold text-orange-500 cursor-pointer h-10" onClick={handleReportPost}>
+                  <DropdownMenuItem 
+                    onSelect={(e) => {
+                      e.preventDefault();
+                      handleReportPost();
+                    }}
+                    className="gap-2 font-bold text-orange-500 cursor-pointer h-10"
+                  >
                     <AlertTriangle className="w-4 h-4" /> {isHindi ? 'रिपोर्ट करें' : 'Report'}
                   </DropdownMenuItem>
                 )}
