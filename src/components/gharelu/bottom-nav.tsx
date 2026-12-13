@@ -44,6 +44,7 @@ export const BottomNav = ({ lang, theme, currentView, onViewChange, onOpenSearch
     window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank');
   };
 
+  // FIX: Unified golden styling for all nav items
   const navItemClass = (isActive: boolean) => cn(
     "flex flex-col items-center justify-center gap-1 transition-all duration-200 outline-none cursor-pointer active:scale-90 w-1/4 h-full",
     isActive ? "text-accent" : "text-white/60 hover:text-white"
@@ -66,19 +67,19 @@ export const BottomNav = ({ lang, theme, currentView, onViewChange, onOpenSearch
         <span className="text-[10px] font-black uppercase tracking-widest">{isHindi ? 'होम' : 'Home'}</span>
       </button>
 
-      {/* Search */}
+      {/* Search - Unified Styling */}
       <button onClick={onOpenSearch} className={navItemClass(false)}>
         <div className={iconContainerClass(false)}><Search className="w-6 h-6" /></div>
         <span className="text-[10px] font-black uppercase tracking-widest">{isHindi ? 'खोजें' : 'Search'}</span>
       </button>
 
-      {/* Post (+) */}
+      {/* Post (+) - Unified Styling */}
       <button onClick={() => onViewChange('posts')} className={navItemClass(currentView === 'posts')}>
         <div className={iconContainerClass(currentView === 'posts')}><Plus className="w-7 h-7 stroke-[3]" /></div>
         <span className="text-[10px] font-black uppercase tracking-widest">{isHindi ? 'पोस्ट' : 'Posts'}</span>
       </button>
 
-      {/* Share */}
+      {/* Share - Unified Styling */}
       <button onClick={handleShareWebsite} className={navItemClass(false)}>
         <div className={iconContainerClass(false)}><Share2 className="w-6 h-6" /></div>
         <span className="text-[10px] font-black uppercase tracking-widest">{isHindi ? 'शेयर' : 'Share'}</span>

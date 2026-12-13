@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Plus, Image as ImageIcon, Send, Heart, MessageCircle, Share2, 
   Trash2, Edit3, X, Paperclip, MoreVertical, Sparkles, Loader2, Info, ThumbsUp, Pencil,
-  ZoomIn, ZoomOut, Maximize2
+  ZoomIn, ZoomOut, Maximize2, AlertTriangle
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,7 +25,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { useFirestore } from '@/firebase';
-import { collection, query, where, orderBy, onSnapshot, limit, doc } from 'firebase/firestore';
+import { collection, query, where, orderBy, onSnapshot, limit, doc, updateDoc } from 'firebase/firestore';
 import { 
   Post, Comment, createPost, compressImage, toggleLike, 
   toggleFavoritePost, addComment, deletePost, updatePost,
@@ -96,7 +96,6 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
     return () => unsubscribe();
   }, [db]);
 
-  // Jump to specific post if deep-linked
   useEffect(() => {
     if (!isLoadingPosts && targetPostId && postRefs.current[targetPostId]) {
       setTimeout(() => {
@@ -125,7 +124,9 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
   const handleSubmit = async () => {
     if (!text.trim() || !db) return;
     setIsSubmitting(true);
-    const finalAuthor = user || { uniqueId: getChatUserId(), displayName: isHindi ? 'अतिथि' : 'Guest' };
+    // FIX: Using standardized "अतिथि" / "Guest" label
+    const guestLabel = isHindi ? 'अतिथि' : 'Guest';
+    const finalAuthor = user || { uniqueId: getChatUserId(), displayName: guestLabel };
 
     try {
       await createPost(db, finalAuthor, text, photos);
@@ -217,7 +218,7 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
 
       <UserProfileOverlay isOpen={isPromptOpen} onClose={() => setIsPromptOpen(false)} lang={lang} theme={theme} initialMode="prompt" />
 
-      {/* Photo Lightbox */}
+      {/* FIX: Guarded Photo Lightbox image to prevent empty src console error */}
       <Dialog open={!!selectedPhoto} onOpenChange={() => setSelectedPhoto(null)}>
         <DialogContent className={cn(
           "max-w-none w-full h-full p-0 bg-black/95 border-none flex flex-col items-center justify-center z-[300]",
@@ -233,11 +234,14 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
           </div>
 
           <div className="w-full h-full flex items-center justify-center overflow-auto p-4">
-            <img 
-              src={selectedPhoto || ''} 
-              className="max-w-full max-h-full transition-transform duration-300 ease-out" 
-              style={{ transform: `scale(${zoomScale})` }}
-            />
+            {selectedPhoto && (
+              <img 
+                src={selectedPhoto} 
+                className="max-w-full max-h-full transition-transform duration-300 ease-out" 
+                style={{ transform: `scale(${zoomScale})` }}
+                alt="Full View"
+              />
+            )}
           </div>
         </DialogContent>
       </Dialog>
@@ -259,13 +263,18 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
   const currentUserId = user?.uniqueId || getChatUserId();
   const isAuthor = post.authorId === currentUserId;
   const isFavorite = favorites.includes(`post:${post.id}`);
+  
+  // FIX: Support localized guest names in cards
+  const guestLabel = isHindi ? 'अतिथि' : 'Guest';
+  const authorName = post.authorName || guestLabel;
 
   const formattedDate = post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleDateString(isHindi ? 'hi-IN' : 'en-US', { day: 'numeric', month: 'short' }) : '';
 
   useEffect(() => {
     if (db) {
       const likeRef = doc(db, 'post_interactions', `${currentUserId}_like_${post.id}`);
-      onSnapshot(likeRef, (snap) => setIsLiked(snap.exists()));
+      const unsub = onSnapshot(likeRef, (snap) => setIsLiked(snap.exists()));
+      return unsub;
     }
   }, [db, post.id, currentUserId]);
 
@@ -275,7 +284,8 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
 
   const handleAddComment = async () => {
     if (!commentText.trim()) return;
-    const finalUser = user || { uniqueId: getChatUserId(), displayName: isHindi ? 'अतिथि' : 'Guest' };
+    const guestName = isHindi ? 'अतिथि' : 'Guest';
+    const finalUser = user || { uniqueId: getChatUserId(), displayName: guestName };
     
     if (editingComment) {
       await updateComment(db, editingComment.id, commentText);
@@ -287,26 +297,53 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
   };
 
   const handleShare = async () => {
+    const shareUrl = window.location.origin + `/?remedyId=post:${post.id}`;
     const shareData = {
       title: isHindi ? 'घरेलू उपाय केयर पोस्ट' : 'Gharelu Upay Care Post',
       text: post.text,
-      url: window.location.origin + `/?remedyId=post:${post.id}`
+      url: shareUrl
     };
+
     try {
       if (navigator.share) {
         await navigator.share(shareData);
         await incrementShareCount(db, post.id);
       } else {
-        navigator.clipboard.writeText(shareData.url);
-        toast({ title: isHindi ? "लिंक कॉपी हो गया" : "Link Copied" });
+        // FIX: Clipboard fallback for browsers without navigator.share
+        throw new Error('Share not supported');
       }
-    } catch (e) {}
+    } catch (e) {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+        toast({ title: isHindi ? "लिंक कॉपी हो गया" : "Link Copied" });
+        await incrementShareCount(db, post.id);
+      }
+    }
   };
 
   const handleDeletePost = async () => {
     if (confirm(isHindi ? "क्या आप इस पोस्ट को डिलीट करना चाहते हैं?" : "Delete this post?")) {
-      await deletePost(db, post.id);
-      toast({ title: isHindi ? "पोस्ट डिलीट कर दी गई" : "Post Deleted" });
+      // FIX: Ensure deletePost receives db and post.id correctly
+      try {
+        await deletePost(db, post.id);
+        toast({ title: isHindi ? "पोस्ट डिलीट कर दी गई" : "Post Deleted" });
+      } catch (e) {
+        toast({ variant: "destructive", title: "Error deleting post" });
+      }
+    }
+  };
+
+  // FIX: Wire "Report" to set post status to 'flagged'
+  const handleReportPost = async () => {
+    if (!db || !post.id) return;
+    try {
+      await updateDoc(doc(db, 'posts', post.id), { status: 'flagged' });
+      toast({ 
+        title: isHindi ? "पोस्ट रिपोर्ट कर दी गई" : "Post Reported", 
+        description: isHindi ? "हम इसकी समीक्षा करेंगे।" : "We will review it shortly."
+      });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Error reporting post" });
     }
   };
 
@@ -337,9 +374,9 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
       <div className="p-6 space-y-4">
         <div className="flex justify-between items-start">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">{post.authorName ? post.authorName[0] : 'G'}</div>
+            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">{authorName[0]}</div>
             <div>
-              <h4 className="font-bold text-[15px] leading-tight">{post.authorName}</h4>
+              <h4 className="font-bold text-[15px] leading-tight">{authorName}</h4>
               <p className="text-[10px] opacity-40 uppercase font-black tracking-widest">
                 {formattedDate} {post.edited && <span className="text-accent ml-1">• Edited</span>}
               </p>
@@ -352,30 +389,32 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
               </span>
             )}
             <DropdownMenu>
+              {/* FIX: Improved responsiveness for menu trigger */}
               <DropdownMenuTrigger asChild>
                 <Button 
                   variant="ghost" 
                   size="icon" 
-                  className="opacity-20 hover:opacity-100 p-1 h-8 w-8 rounded-full"
+                  className="opacity-40 hover:opacity-100 p-1 h-8 w-8 rounded-full focus-visible:ring-0"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <MoreVertical className="w-5 h-5" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className={cn("rounded-xl border-2", isNight ? "bg-zinc-900 border-white/10 text-white" : "bg-white border-primary/5")}>
-                {isAuthor && (
+              <DropdownMenuContent align="end" className={cn("rounded-xl border-2 z-[150]", isNight ? "bg-zinc-900 border-white/10 text-white" : "bg-white border-primary/5 shadow-xl")}>
+                {isAuthor ? (
                   <>
-                    <DropdownMenuItem onClick={() => setEditingPost({ text: post.text, photos: post.photos })} className="gap-2 font-bold cursor-pointer">
+                    <DropdownMenuItem onClick={() => setEditingPost({ text: post.text, photos: post.photos })} className="gap-2 font-bold cursor-pointer h-10">
                       <Pencil className="w-4 h-4" /> {isHindi ? 'एडिट करें' : 'Edit'}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={handleDeletePost} className="gap-2 font-bold text-destructive cursor-pointer">
+                    <DropdownMenuItem onClick={handleDeletePost} className="gap-2 font-bold text-destructive cursor-pointer h-10">
                       <Trash2 className="w-4 h-4" /> {isHindi ? 'डिलीट करें' : 'Delete'}
                     </DropdownMenuItem>
                   </>
+                ) : (
+                  <DropdownMenuItem className="gap-2 font-bold text-orange-500 cursor-pointer h-10" onClick={handleReportPost}>
+                    <AlertTriangle className="w-4 h-4" /> {isHindi ? 'रिपोर्ट करें' : 'Report'}
+                  </DropdownMenuItem>
                 )}
-                <DropdownMenuItem className="gap-2 font-bold cursor-pointer" onClick={() => toast({ title: "Reported" })}>
-                  <Info className="w-4 h-4" /> {isHindi ? 'रिपोर्ट करें' : 'Report'}
-                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -387,7 +426,7 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
           <div className={cn("grid gap-2 overflow-hidden rounded-2xl", post.photos.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
             {post.photos.map((url: string, i: number) => (
               <div key={i} className="relative group cursor-pointer overflow-hidden" onClick={() => onPhotoClick(url)}>
-                <img src={url} className="w-full aspect-square object-cover transition-transform group-hover:scale-105" />
+                <img src={url} className="w-full aspect-square object-cover transition-transform group-hover:scale-105" alt="Post" />
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 text-white"><Maximize2 className="w-6 h-6" /></div>
               </div>
             ))}
@@ -425,6 +464,7 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
                       <span className={cn("text-[11px] font-black uppercase tracking-widest", c.isVaidyaJi ? "text-accent" : "opacity-40")}>{c.authorName}</span>
                       {c.edited && <span className="text-[9px] opacity-30 italic">Edited</span>}
                     </div>
+                    {/* FIX: User's own comment controls */}
                     {c.authorId === currentUserId && (
                       <div className="flex gap-2 opacity-0 group-hover/comment:opacity-100 transition-opacity">
                         <button onClick={() => { setEditingComment(c); setCommentText(c.text); }} className="text-accent p-1"><Pencil className="w-3 h-3" /></button>
