@@ -124,7 +124,6 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
   const handleSubmit = async () => {
     if (!text.trim() || !db) return;
     setIsSubmitting(true);
-    // FIX: Using standardized "अतिथि" / "Guest" label
     const guestLabel = isHindi ? 'अतिथि' : 'Guest';
     const finalAuthor = user || { uniqueId: getChatUserId(), displayName: guestLabel };
 
@@ -218,7 +217,6 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
 
       <UserProfileOverlay isOpen={isPromptOpen} onClose={() => setIsPromptOpen(false)} lang={lang} theme={theme} initialMode="prompt" />
 
-      {/* FIX: Guarded Photo Lightbox image to prevent empty src console error */}
       <Dialog open={!!selectedPhoto} onOpenChange={() => setSelectedPhoto(null)}>
         <DialogContent className={cn(
           "max-w-none w-full h-full p-0 bg-black/95 border-none flex flex-col items-center justify-center z-[300]",
@@ -263,8 +261,6 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
   const currentUserId = user?.uniqueId || getChatUserId();
   const isAuthor = post.authorId === currentUserId;
   const isFavorite = favorites.includes(`post:${post.id}`);
-  
-  // FIX: Support localized guest names in cards
   const guestLabel = isHindi ? 'अतिथि' : 'Guest';
   const authorName = post.authorName || guestLabel;
 
@@ -309,21 +305,23 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
         await navigator.share(shareData);
         await incrementShareCount(db, post.id);
       } else {
-        // FIX: Clipboard fallback for browsers without navigator.share
         throw new Error('Share not supported');
       }
     } catch (e) {
       if (navigator.clipboard) {
-        await navigator.clipboard.writeText(shareUrl);
-        toast({ title: isHindi ? "लिंक कॉपी हो गया" : "Link Copied" });
-        await incrementShareCount(db, post.id);
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+          toast({ title: isHindi ? "लिंक कॉपी हो गया" : "Link Copied" });
+          await incrementShareCount(db, post.id);
+        } catch (clipErr) {
+          console.error("Failed to copy to clipboard", clipErr);
+        }
       }
     }
   };
 
   const handleDeletePost = async () => {
     if (confirm(isHindi ? "क्या आप इस पोस्ट को डिलीट करना चाहते हैं?" : "Delete this post?")) {
-      // FIX: Ensure deletePost receives db and post.id correctly
       try {
         await deletePost(db, post.id);
         toast({ title: isHindi ? "पोस्ट डिलीट कर दी गई" : "Post Deleted" });
@@ -333,7 +331,6 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
     }
   };
 
-  // FIX: Wire "Report" to set post status to 'flagged'
   const handleReportPost = async () => {
     if (!db || !post.id) return;
     try {
@@ -389,7 +386,6 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
               </span>
             )}
             <DropdownMenu>
-              {/* FIX: Improved responsiveness for menu trigger */}
               <DropdownMenuTrigger asChild>
                 <Button 
                   variant="ghost" 
@@ -464,7 +460,6 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
                       <span className={cn("text-[11px] font-black uppercase tracking-widest", c.isVaidyaJi ? "text-accent" : "opacity-40")}>{c.authorName}</span>
                       {c.edited && <span className="text-[9px] opacity-30 italic">Edited</span>}
                     </div>
-                    {/* FIX: User's own comment controls */}
                     {c.authorId === currentUserId && (
                       <div className="flex gap-2 opacity-0 group-hover/comment:opacity-100 transition-opacity">
                         <button onClick={() => { setEditingComment(c); setCommentText(c.text); }} className="text-accent p-1"><Pencil className="w-3 h-3" /></button>
@@ -497,7 +492,6 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
         )}
       </div>
 
-      {/* Edit Post Modal */}
       <Dialog open={!!editingPost} onOpenChange={() => setEditingPost(null)}>
         <DialogContent className={cn("max-w-md rounded-3xl", isNight ? "bg-zinc-900 text-white" : "bg-white")}>
           <DialogHeader><DialogTitle>{isHindi ? 'पोस्ट एडिट करें' : 'Edit Post'}</DialogTitle></DialogHeader>
