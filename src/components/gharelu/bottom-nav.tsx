@@ -74,14 +74,14 @@ export const BottomNav = ({ lang, theme, currentView, onViewChange, onOpenSearch
 
       {/* Post (+) */}
       <button onClick={() => onViewChange('posts')} className={navItemClass(currentView === 'posts')}>
-        <div className={cn(iconContainerClass(currentView === 'posts'), currentView === 'posts' && "bg-accent text-white")}><Plus className="w-7 h-7 stroke-[3]" /></div>
+        <div className={iconContainerClass(currentView === 'posts')}><Plus className="w-7 h-7 stroke-[3]" /></div>
         <span className="text-[10px] font-black uppercase tracking-widest">{isHindi ? 'पोस्ट' : 'Posts'}</span>
       </button>
 
       {/* Share */}
       <button onClick={handleShareWebsite} className={navItemClass(false)}>
-        <div className={iconContainerClass(false)}><Share2 className="w-6 h-6 text-accent" /></div>
-        <span className="text-[10px] font-black uppercase tracking-widest text-accent">{isHindi ? 'शेयर' : 'Share'}</span>
+        <div className={iconContainerClass(false)}><Share2 className="w-6 h-6" /></div>
+        <span className="text-[10px] font-black uppercase tracking-widest">{isHindi ? 'शेयर' : 'Share'}</span>
       </button>
     </nav>
   );

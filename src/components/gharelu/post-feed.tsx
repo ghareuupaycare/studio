@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Plus, Image as ImageIcon, Send, Heart, MessageCircle, Share2, 
-  Trash2, Edit3, X, Paperclip, MoreVertical, Sparkles, Loader2, Info, ThumbsUp, Pencil
+  Trash2, Edit3, X, Paperclip, MoreVertical, Sparkles, Loader2, Info, ThumbsUp, Pencil,
+  ZoomIn, ZoomOut, Maximize2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,6 +37,7 @@ import { cn, toEnglishDigits } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { getChatUserId } from '@/lib/chat-sync';
 import { UserProfileOverlay } from './user-profile-overlay';
+import { useSearchParams } from 'next/navigation';
 
 interface PostFeedProps {
   lang: Language;
@@ -49,6 +51,10 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
   const isHindi = lang === 'hi';
   const db = useFirestore();
   const { toast } = useToast();
+  const searchParams = useSearchParams();
+  const targetPostId = searchParams.get('remedyId')?.startsWith('post:') 
+    ? searchParams.get('remedyId')?.split(':')[1] 
+    : null;
   
   const [user, setUser] = useState<any>(null);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -57,6 +63,10 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingPosts, setIsLoadingPosts] = useState(true);
   const [isPromptOpen, setIsPromptOpen] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+  const [zoomScale, setZoomScale] = useState(1);
+
+  const postRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   useEffect(() => {
     const currentUser = getStoredUser();
@@ -86,6 +96,15 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
     return () => unsubscribe();
   }, [db]);
 
+  // Jump to specific post if deep-linked
+  useEffect(() => {
+    if (!isLoadingPosts && targetPostId && postRefs.current[targetPostId]) {
+      setTimeout(() => {
+        postRefs.current[targetPostId!]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 500);
+    }
+  }, [isLoadingPosts, targetPostId]);
+
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files) return;
@@ -106,7 +125,7 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
   const handleSubmit = async () => {
     if (!text.trim() || !db) return;
     setIsSubmitting(true);
-    const finalAuthor = user || { uniqueId: getChatUserId(), displayName: isHindi ? 'अनाम यूज़र' : 'Guest' };
+    const finalAuthor = user || { uniqueId: getChatUserId(), displayName: isHindi ? 'अतिथि' : 'Guest' };
 
     try {
       await createPost(db, finalAuthor, text, photos);
@@ -181,16 +200,52 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
         ) : posts.length === 0 ? (
           <div className="py-20 text-center opacity-30 italic">{isHindi ? 'अभी कोई पोस्ट नहीं है' : 'No posts yet'}</div>
         ) : posts.map(post => (
-          <PostCard key={post.id} post={post} user={user} lang={lang} theme={theme} db={db} favorites={favorites} onToggleFavorite={onToggleFavorite} />
+          <div key={post.id} ref={el => { postRefs.current[post.id] = el; }}>
+            <PostCard 
+              post={post} 
+              user={user} 
+              lang={lang} 
+              theme={theme} 
+              db={db} 
+              favorites={favorites} 
+              onToggleFavorite={onToggleFavorite}
+              onPhotoClick={url => { setSelectedPhoto(url); setZoomScale(1); }}
+            />
+          </div>
         ))}
       </div>
 
       <UserProfileOverlay isOpen={isPromptOpen} onClose={() => setIsPromptOpen(false)} lang={lang} theme={theme} initialMode="prompt" />
+
+      {/* Photo Lightbox */}
+      <Dialog open={!!selectedPhoto} onOpenChange={() => setSelectedPhoto(null)}>
+        <DialogContent className={cn(
+          "max-w-none w-full h-full p-0 bg-black/95 border-none flex flex-col items-center justify-center z-[300]",
+          isNight ? "text-white" : "text-white"
+        )}>
+          <DialogTitle className="sr-only">Photo Viewer</DialogTitle>
+          <DialogDescription className="sr-only">Viewing post photo in full screen with zoom.</DialogDescription>
+          
+          <div className="absolute top-4 right-4 flex gap-2 z-50">
+            <Button variant="ghost" size="icon" onClick={() => setZoomScale(s => Math.min(s + 0.5, 3))} className="bg-white/10 hover:bg-white/20 rounded-full text-white"><ZoomIn /></Button>
+            <Button variant="ghost" size="icon" onClick={() => setZoomScale(s => Math.max(s - 0.5, 0.5))} className="bg-white/10 hover:bg-white/20 rounded-full text-white"><ZoomOut /></Button>
+            <Button variant="ghost" size="icon" onClick={() => setSelectedPhoto(null)} className="bg-white/10 hover:bg-white/20 rounded-full text-white"><X /></Button>
+          </div>
+
+          <div className="w-full h-full flex items-center justify-center overflow-auto p-4">
+            <img 
+              src={selectedPhoto || ''} 
+              className="max-w-full max-h-full transition-transform duration-300 ease-out" 
+              style={{ transform: `scale(${zoomScale})` }}
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
 
-const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite }: any) => {
+const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, onPhotoClick }: any) => {
   const isNight = theme === 'night';
   const isHindi = lang === 'hi';
   const { toast } = useToast();
@@ -220,7 +275,7 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite }: 
 
   const handleAddComment = async () => {
     if (!commentText.trim()) return;
-    const finalUser = user || { uniqueId: getChatUserId(), displayName: isHindi ? 'अनाम' : 'Guest' };
+    const finalUser = user || { uniqueId: getChatUserId(), displayName: isHindi ? 'अतिथि' : 'Guest' };
     
     if (editingComment) {
       await updateComment(db, editingComment.id, commentText);
@@ -282,7 +337,7 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite }: 
       <div className="p-6 space-y-4">
         <div className="flex justify-between items-start">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">{post.authorName ? post.authorName[0] : 'U'}</div>
+            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">{post.authorName ? post.authorName[0] : 'G'}</div>
             <div>
               <h4 className="font-bold text-[15px] leading-tight">{post.authorName}</h4>
               <p className="text-[10px] opacity-40 uppercase font-black tracking-widest">
@@ -298,7 +353,14 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite }: 
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="opacity-20 hover:opacity-100 p-1"><MoreVertical className="w-5 h-5" /></button>
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  className="opacity-20 hover:opacity-100 p-1 h-8 w-8 rounded-full"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <MoreVertical className="w-5 h-5" />
+                </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className={cn("rounded-xl border-2", isNight ? "bg-zinc-900 border-white/10 text-white" : "bg-white border-primary/5")}>
                 {isAuthor && (
@@ -324,7 +386,10 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite }: 
         {post.photos && post.photos.length > 0 && (
           <div className={cn("grid gap-2 overflow-hidden rounded-2xl", post.photos.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
             {post.photos.map((url: string, i: number) => (
-              <img key={i} src={url} className="w-full aspect-square object-cover" />
+              <div key={i} className="relative group cursor-pointer overflow-hidden" onClick={() => onPhotoClick(url)}>
+                <img src={url} className="w-full aspect-square object-cover transition-transform group-hover:scale-105" />
+                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 text-white"><Maximize2 className="w-6 h-6" /></div>
+              </div>
             ))}
           </div>
         )}
@@ -367,7 +432,15 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite }: 
                       </div>
                     )}
                   </div>
-                  <p className="text-sm font-medium">{c.text}</p>
+                  {editingComment?.id === c.id ? (
+                    <div className="flex gap-2">
+                      <Input value={commentText} onChange={e => setCommentText(e.target.value)} className="h-8 text-sm" />
+                      <Button size="sm" onClick={handleAddComment} className="h-8 bg-accent text-white"><Send className="w-3 h-3" /></Button>
+                      <Button size="sm" variant="ghost" onClick={() => setEditingComment(null)} className="h-8"><X className="w-3 h-3" /></Button>
+                    </div>
+                  ) : (
+                    <p className="text-sm font-medium">{c.text}</p>
+                  )}
                 </div>
               ))}
             </div>
