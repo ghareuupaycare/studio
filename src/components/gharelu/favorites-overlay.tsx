@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
 import { Heart, X, ChevronRight, HeartOff, MessageSquare } from 'lucide-react';
 import { Remedy } from '@/lib/remedy-data';
@@ -8,6 +8,7 @@ import { Language, Theme } from '@/app/page';
 import { cn, toEnglishDigits } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
+import { Post } from '@/lib/post-manager';
 
 interface FavoritesOverlayProps {
   isOpen: boolean;
@@ -17,6 +18,8 @@ interface FavoritesOverlayProps {
   favorites: string[];
   onSelectRemedy: (remedyId: string, categoryId: string) => void;
   allRemedies: Remedy[];
+  allPosts: Post[];
+  onToggleFavorite?: (id: string) => void;
 }
 
 export const FavoritesOverlay = ({ 
@@ -26,18 +29,39 @@ export const FavoritesOverlay = ({
   theme, 
   favorites, 
   onSelectRemedy, 
-  allRemedies 
+  allRemedies,
+  allPosts = [],
+  onToggleFavorite
 }: FavoritesOverlayProps) => {
   const isNight = theme === 'night';
   const isHindi = lang === 'hi';
+
+  // 1. Live Filtering and Stale Cleanup
+  useEffect(() => {
+    if (!isOpen || allPosts.length === 0) return;
+    
+    // Check for social posts that no longer exist in the database
+    const staleIds = favorites.filter(id => {
+      if (id.startsWith('post:')) {
+        const postId = id.split(':')[1];
+        return !allPosts.some(p => p.id === postId);
+      }
+      return false;
+    });
+
+    // Cleanup local state if found stale items
+    if (staleIds.length > 0 && onToggleFavorite) {
+      staleIds.forEach(id => onToggleFavorite(id));
+    }
+  }, [isOpen, allPosts, favorites, onToggleFavorite]);
 
   const favoriteRemedies = useMemo(() => {
     return allRemedies.filter(r => favorites.includes(r.id));
   }, [favorites, allRemedies]);
 
-  const favoritePosts = useMemo(() => {
-    return favorites.filter(f => f.startsWith('post:'));
-  }, [favorites]);
+  const validFavoritePosts = useMemo(() => {
+    return allPosts.filter(p => favorites.includes(`post:${p.id}`));
+  }, [favorites, allPosts]);
 
   const handleResultClick = (remedy: Remedy) => {
     const categoryId = remedy.categoryId || 'fever_flu';
@@ -117,16 +141,16 @@ export const FavoritesOverlay = ({
               </div>
             )}
 
-            {/* Posts Section */}
-            {favoritePosts.length > 0 && (
+            {/* Posts Section - Updated with Snippet Logic */}
+            {validFavoritePosts.length > 0 && (
               <div className="space-y-3">
                 <h3 className="text-[11px] font-black uppercase tracking-widest opacity-40 ml-1">
                   {isHindi ? 'सोशल पोस्ट' : 'Social Posts'}
                 </h3>
-                {favoritePosts.map((favId) => (
+                {validFavoritePosts.map((post) => (
                   <button 
-                    key={favId} 
-                    onClick={() => onSelectRemedy(favId, 'posts')} 
+                    key={post.id} 
+                    onClick={() => onSelectRemedy(`post:${post.id}`, 'posts')} 
                     className={cn(
                       "w-full p-5 rounded-2xl border flex items-center gap-5 text-left transition-all active:scale-[0.98] group shadow-sm",
                       isNight ? "bg-white/5 border-white/5" : "bg-white border-primary/5 hover:border-accent/40"
@@ -140,9 +164,11 @@ export const FavoritesOverlay = ({
                     </div>
                     <div className="flex-1 min-w-0">
                       <h4 className="font-bold text-lg leading-tight truncate">
-                        {isHindi ? 'सोशल पोस्ट देखें' : 'View Social Post'}
+                        {isHindi ? 'सोशल पोस्ट' : 'Social Post'}
                       </h4>
-                      <p className="text-[10px] opacity-40 font-black uppercase mt-1">ID: {favId.split(':')[1]}</p>
+                      <p className="text-[13px] opacity-60 font-medium line-clamp-1 mt-1 italic">
+                        {post.text}
+                      </p>
                     </div>
                     <ChevronRight className="w-5 h-5 opacity-30 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
                   </button>
@@ -150,7 +176,7 @@ export const FavoritesOverlay = ({
               </div>
             )}
 
-            {favoriteRemedies.length === 0 && favoritePosts.length === 0 && (
+            {favoriteRemedies.length === 0 && validFavoritePosts.length === 0 && (
               <div className="flex flex-col items-center justify-center py-20 opacity-30 text-center space-y-4">
                 <HeartOff className="w-16 h-16" />
                 <div className="space-y-1">

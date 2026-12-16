@@ -13,8 +13,9 @@ import { AppSplashScreen } from '@/components/gharelu/app-splash-screen';
 import { cn } from '@/lib/utils';
 import { REMEDIES as STATIC_REMEDIES, Remedy } from '@/lib/remedy-data';
 import { useFirestore } from '@/firebase';
-import { collection, onSnapshot, query, orderBy, where } from 'firebase/firestore';
+import { collection, onSnapshot, query, orderBy, where, limit } from 'firebase/firestore';
 import { listenToAnnouncement, AnnouncementSettings } from '@/lib/announcement-manager';
+import { Post } from '@/lib/post-manager';
 
 export type Language = 'hi' | 'en';
 export type Theme = 'cream' | 'night';
@@ -33,6 +34,7 @@ function GhareluUpayAppContent() {
   const [theme, setTheme] = useState<Theme>('cream');
   
   const [liveRecipes, setLiveRecipes] = useState<Remedy[]>([]);
+  const [livePosts, setLivePosts] = useState<Post[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [readRemedyIds, setReadRemedyIds] = useState<string[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
@@ -123,8 +125,12 @@ function GhareluUpayAppContent() {
       }));
     });
 
+    const unsubPosts = onSnapshot(query(collection(db, 'posts'), where('status', '==', 'approved'), limit(100)), (snapshot) => {
+      setLivePosts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post)));
+    });
+
     const unsubAnnounce = listenToAnnouncement(db, setAnnouncementSettings);
-    return () => { unsubRecipes(); unsubAnnounce(); };
+    return () => { unsubRecipes(); unsubPosts(); unsubAnnounce(); };
   }, [db]);
 
   useEffect(() => {
@@ -231,7 +237,9 @@ function GhareluUpayAppContent() {
             setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); setIsFavoritesOpen(false); 
           }
         }} 
-        allRemedies={allRemedies} 
+        allRemedies={allRemedies}
+        allPosts={livePosts}
+        onToggleFavorite={id => setFavorites(prev => prev.filter(x => x !== id))}
       />
       <NotificationsOverlay isOpen={isNotificationsOpen} onClose={() => setIsNotificationsOpen(false)} lang={lang} theme={theme} unreadRemedies={unreadRemedies} onMarkAsRead={id => setReadRemedyIds(prev => [...prev, id])} onSelectRemedy={(id, cat) => { setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); setIsNotificationsOpen(false); }} privateAnswers={[]} db={db} />
       <BottomNav lang={lang} theme={theme} currentView={isPostsView ? 'posts' : !selectedCategoryId ? 'home' : 'details'} onViewChange={v => v === 'home' ? handleGoHome() : handleGoPosts()} onOpenSearch={() => setIsSearchOpen(true)} enableScrollHide={isDetailView} />
