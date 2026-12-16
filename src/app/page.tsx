@@ -76,7 +76,6 @@ function GhareluUpayAppContent() {
       if (urlRemedyId.startsWith('post:')) {
         setIsPostsView(true);
         initialDeepLinkProcessed.current = true;
-        // In a real app, we might want to scroll to post.id = urlRemedyId.split(':')[1]
       } else {
         const remedy = allRemedies.find(r => r.id === urlRemedyId);
         if (remedy) {
@@ -197,8 +196,19 @@ function GhareluUpayAppContent() {
               <CategoryDetailView 
                 categoryId={selectedCategoryId} lang={lang} theme={theme} onBack={() => window.history.back()} 
                 favorites={favorites} onToggleFavorite={id => setFavorites(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])} initialRemedyId={selectedRemedyId}
-                initialIllnessId={selectedIllnessId} onSelectRemedyId={id => { setSelectedRemedyId(id); setIsDetailView(true); }}
-                onSelectIllnessId={id => setSelectedIllnessId(id)} allRemedies={allRemedies}
+                initialIllnessId={selectedIllnessId} 
+                onSelectRemedyId={id => { 
+                  setSelectedRemedyId(id); 
+                  setIsDetailView(!!id);
+                  if (id) {
+                    window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: id, view: 'home', overlay: null }, '', `?remedyId=${id}`);
+                  }
+                }}
+                onSelectIllnessId={id => {
+                  setSelectedIllnessId(id);
+                  window.history.pushState({ categoryId: selectedCategoryId, illnessId: id, remedyId: null, view: 'home', overlay: null }, '', '/');
+                }}
+                allRemedies={allRemedies}
               />
             </div>
           ) : (
