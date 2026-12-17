@@ -125,7 +125,12 @@ function GhareluUpayAppContent() {
       }));
     });
 
-    const unsubPosts = onSnapshot(query(collection(db, 'posts'), where('status', '==', 'approved'), limit(100)), (snapshot) => {
+    // Unified post listener for Feed and Favorites (including pending to support favoriting own/recent posts)
+    const unsubPosts = onSnapshot(query(
+      collection(db, 'posts'), 
+      where('status', 'in', ['approved', 'pending']), 
+      limit(100)
+    ), (snapshot) => {
       setLivePosts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post)));
     });
 

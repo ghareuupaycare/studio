@@ -36,14 +36,16 @@ export const FavoritesOverlay = ({
   const isNight = theme === 'night';
   const isHindi = lang === 'hi';
 
-  // 1. Live Filtering and Stale Cleanup
+  // Live Filtering and Stale Cleanup
   useEffect(() => {
     if (!isOpen || allPosts.length === 0) return;
     
-    // Check for social posts that no longer exist in the database
+    // Check for social posts that no longer exist in the database (actually deleted)
     const staleIds = favorites.filter(id => {
       if (id.startsWith('post:')) {
         const postId = id.split(':')[1];
+        // If we have some posts loaded, and this specific ID is missing, it's potentially stale
+        // We only cleanup if the data is definitely absent from the server's snapshot
         return !allPosts.some(p => p.id === postId);
       }
       return false;
@@ -131,17 +133,17 @@ export const FavoritesOverlay = ({
                       {toEnglishDigits(remedy.serialNumber === "Live" ? "★" : remedy.serialNumber)}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <h4 className="font-bold text-lg leading-tight truncate">
+                      <h4 className="font-bold text-lg leading-tight line-clamp-2 whitespace-normal pr-2">
                         {toEnglishDigits(remedy.name[lang])}
                       </h4>
                     </div>
-                    <ChevronRight className="w-5 h-5 opacity-30 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
+                    <ChevronRight className="w-5 h-5 opacity-30 group-hover:opacity-100 group-hover:translate-x-1 transition-all shrink-0" />
                   </button>
                 ))}
               </div>
             )}
 
-            {/* Posts Section - Updated with Snippet Logic */}
+            {/* Posts Section */}
             {validFavoritePosts.length > 0 && (
               <div className="space-y-3">
                 <h3 className="text-[11px] font-black uppercase tracking-widest opacity-40 ml-1">
@@ -163,14 +165,14 @@ export const FavoritesOverlay = ({
                       <MessageSquare className="w-6 h-6" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <h4 className="font-bold text-lg leading-tight truncate">
+                      <h4 className="font-bold text-lg leading-tight line-clamp-2 whitespace-normal pr-2">
                         {isHindi ? 'सोशल पोस्ट' : 'Social Post'}
                       </h4>
                       <p className="text-[13px] opacity-60 font-medium line-clamp-1 mt-1 italic">
                         {post.text}
                       </p>
                     </div>
-                    <ChevronRight className="w-5 h-5 opacity-30 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
+                    <ChevronRight className="w-5 h-5 opacity-30 group-hover:opacity-100 group-hover:translate-x-1 transition-all shrink-0" />
                   </button>
                 ))}
               </div>
