@@ -20,6 +20,40 @@ import { Post } from '@/lib/post-manager';
 export type Language = 'hi' | 'en';
 export type Theme = 'cream' | 'night';
 
+/**
+ * Simple Error Boundary to catch render crashes and prevent white screen.
+ */
+class AppErrorBoundary extends React.Component<{children: React.ReactNode}, {hasError: boolean}> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() { return { hasError: true }; }
+  componentDidCatch(error: any, errorInfo: any) {
+    console.error("Critical App Crash:", error, errorInfo);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#FDFBF7] flex flex-col items-center justify-center p-8 text-center space-y-6">
+          <div className="text-6xl animate-bounce">🌿</div>
+          <div className="space-y-2">
+            <h2 className="text-2xl font-black text-primary font-headline">ऐप लोड होने में समस्या आई</h2>
+            <p className="text-muted-foreground font-medium">कृपया पेज को रिफ्रेश करें या कुछ देर बाद प्रयास करें।</p>
+          </div>
+          <button 
+            onClick={() => window.location.reload()} 
+            className="bg-[#14532D] text-white px-8 py-3 rounded-full font-bold shadow-lg active:scale-95 transition-all"
+          >
+            पेज रिफ्रेश करें
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function GhareluUpayAppContent() {
   const db = useFirestore();
   const searchParams = useSearchParams();
@@ -125,7 +159,6 @@ function GhareluUpayAppContent() {
       }));
     });
 
-    // Unified post listener for Feed and Favorites (including pending to support favoriting own/recent posts)
     const unsubPosts = onSnapshot(query(
       collection(db, 'posts'), 
       where('status', 'in', ['approved', 'pending']), 
@@ -140,11 +173,25 @@ function GhareluUpayAppContent() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const savedFavs = localStorage.getItem('gharelu-favorites');
-    if (savedFavs) setFavorites(JSON.parse(savedFavs));
-    const savedReadIds = localStorage.getItem('gharelu-read-remedy-ids');
-    if (savedReadIds) setReadRemedyIds(JSON.parse(savedReadIds));
-    setIsLoaded(true);
+    
+    // SAFE STARTUP: Wrapped in try-catch to prevent fatal crash if localStorage is corrupt
+    try {
+      const savedFavs = localStorage.getItem('gharelu-favorites');
+      if (savedFavs) {
+        const parsed = JSON.parse(savedFavs);
+        if (Array.isArray(parsed)) setFavorites(parsed);
+      }
+      
+      const savedReadIds = localStorage.getItem('gharelu-read-remedy-ids');
+      if (savedReadIds) {
+        const parsed = JSON.parse(savedReadIds);
+        if (Array.isArray(parsed)) setReadRemedyIds(parsed);
+      }
+    } catch (err) {
+      console.error("LocalStorage load error:", err);
+    } finally {
+      setIsLoaded(true);
+    }
   }, []);
 
   useEffect(() => { if (isLoaded) localStorage.setItem('gharelu-favorites', JSON.stringify(favorites)); }, [favorites, isLoaded]);
@@ -255,7 +302,9 @@ function GhareluUpayAppContent() {
 export default function GhareluUpayApp() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[#FDFBF7]" />}>
-      <GhareluUpayAppContent />
+      <AppErrorBoundary>
+        <GhareluUpayAppContent />
+      </AppErrorBoundary>
     </Suspense>
   );
 }

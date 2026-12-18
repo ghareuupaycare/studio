@@ -9,10 +9,16 @@ export function FirebaseClientProvider({ children }: { children: React.ReactNode
   const [services, setServices] = useState<ReturnType<typeof initializeFirebase> | null>(null);
 
   useEffect(() => {
-    setServices(initializeFirebase());
+    // Initializing Firebase on the client side
+    try {
+      setServices(initializeFirebase());
+    } catch (err) {
+      console.error("Firebase Initialization Failure:", err);
+    }
   }, []);
 
-  if (!services) return null;
+  // Prevent white screen during initialization by returning a themed placeholder
+  if (!services) return <div className="min-h-screen bg-[#FDFBF7]" />;
 
   return (
     <FirebaseProvider
