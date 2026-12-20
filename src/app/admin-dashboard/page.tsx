@@ -10,7 +10,7 @@ import {
   LayoutDashboard, LogOut, PlusCircle, ChevronLeft, 
   ClipboardList, Moon, Sun, MessageSquare, Send, 
   Trash2, Eye, Search, ArrowUpDown, Megaphone, ShoppingBag, FileText, Layout,
-  Save, Loader2, CheckCircle2, Clock
+  Save, Loader2, CheckCircle2, Clock, Pencil, X, Check
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useFirestore, useStorage } from '@/firebase';
@@ -80,6 +80,12 @@ export default function AdminDashboard() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [replyText, setReplyText] = useState<Record<string, string>>({});
 
+  // Chat/QA States
+  const [selectedThreadKey, setSelectedThreadKey] = useState<string | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editField, setEditField] = useState<'question' | 'answer'>('answer');
+  const [editValue, setEditValue] = useState('');
+
   useEffect(() => {
     const isAuth = typeof window !== 'undefined' ? localStorage.getItem('gharelu_admin_auth') : null;
     if (isAuth !== 'true') router.push('/admin-login');
@@ -95,13 +101,12 @@ export default function AdminDashboard() {
         return { 
           id: doc.id, 
           ...data,
-          // CRITICAL: Map remedyTitle to name for component compatibility
           name: data.remedyTitle || { hi: 'Untitled', en: 'Untitled' }
         };
       }));
     });
 
-    const unsubQuestions = onSnapshot(query(collection(db, 'questions'), orderBy('timestamp', 'desc'), limit(100)), (snapshot) => {
+    const unsubQuestions = onSnapshot(query(collection(db, 'questions'), orderBy('timestamp', 'desc'), limit(500)), (snapshot) => {
       setQuestions(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     });
 
@@ -127,6 +132,34 @@ export default function AdminDashboard() {
     });
     return groups;
   }, [recipes]);
+
+  const groupedThreads = useMemo(() => {
+    const groups: Record<string, any> = {};
+    questions.forEach(q => {
+      const key = `${q.userId}_${q.remedyId}`;
+      if (!groups[key]) {
+        groups[key] = {
+          key,
+          userId: q.userId,
+          remedyId: q.remedyId,
+          remedyName: q.remedyName,
+          messages: [],
+          lastTimestamp: q.timestamp,
+          hasUnread: false
+        };
+      }
+      groups[key].messages.push(q);
+      if (!q.hasAnswer) groups[key].hasUnread = true;
+      const ts = q.timestamp?.toMillis() || 0;
+      if (ts > (groups[key].lastTimestamp?.toMillis() || 0)) {
+        groups[key].lastTimestamp = q.timestamp;
+      }
+    });
+
+    return Object.values(groups).sort((a: any, b: any) => 
+      (b.lastTimestamp?.toMillis() || 0) - (a.lastTimestamp?.toMillis() || 0)
+    );
+  }, [questions]);
 
   const handleInputChange = (e: any) => {
     const { name, value } = e.target;
@@ -256,13 +289,57 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleReply = async (id: string) => {
-    const text = replyText[id];
+  const handleSendAdminChat = async (threadKey: string) => {
+    const text = replyText[threadKey];
     if (!text?.trim() || !db) return;
+    
+    const thread = groupedThreads.find(t => t.key === threadKey);
+    if (!thread) return;
+
+    const latestUnanswered = [...thread.messages].reverse().find(m => !m.hasAnswer);
+    
     try {
-      await postAdminReply(db, id, text);
-      setReplyText(prev => ({ ...prev, [id]: '' }));
-      toast({ title: "Reply Sent", description: "यूज़र को आपका जवाब भेज दिया गया है।" });
+      if (latestUnanswered) {
+        await postAdminReply(db, latestUnanswered.id, text);
+      } else {
+        await addDoc(collection(db, 'questions'), {
+          remedyId: thread.remedyId,
+          remedyName: thread.remedyName,
+          userId: thread.userId,
+          question: "", 
+          answer: text.trim(),
+          hasAnswer: true,
+          isRead: false,
+          timestamp: serverTimestamp(),
+          answeredAt: serverTimestamp()
+        });
+      }
+      setReplyText(prev => ({ ...prev, [threadKey]: '' }));
+      toast({ title: "Reply Sent" });
+    } catch (e) {
+      toast({ variant: 'destructive', title: "Error" });
+    }
+  };
+
+  const handleDeleteMessage = async (id: string) => {
+    if (!confirm("Delete this message?")) return;
+    try {
+      await deleteDoc(doc(db, 'questions', id));
+      toast({ title: "Deleted" });
+    } catch (e) {
+      toast({ variant: 'destructive', title: "Error" });
+    }
+  };
+
+  const handleSaveEdit = async (id: string, field: 'question' | 'answer') => {
+    if (!db) return;
+    try {
+      await updateDoc(doc(db, 'questions', id), { 
+        [field]: editValue, 
+        hasAnswer: field === 'answer' ? !!editValue : true 
+      });
+      setEditingMessageId(null);
+      toast({ title: "Updated" });
     } catch (e) {
       toast({ variant: 'destructive', title: "Error" });
     }
@@ -322,7 +399,7 @@ export default function AdminDashboard() {
           </div>
         ) : (
           <div className="animate-in slide-in-from-right-4 duration-500 pb-20">
-            <Button variant="ghost" onClick={() => setView('overview')} className="mb-6 hover:bg-primary/10">
+            <Button variant="ghost" onClick={() => { setView('overview'); setSelectedThreadKey(null); }} className="mb-6 hover:bg-primary/10">
               <ChevronLeft className="mr-2" /> वापस ओवरव्यू
             </Button>
 
@@ -418,37 +495,109 @@ export default function AdminDashboard() {
 
             {view === 'questions' && (
               <div className="space-y-4">
-                <h2 className="text-xl font-headline font-black mb-4 flex items-center gap-2"><MessageSquare className="text-blue-500" /> यूज़र्स के अनुभव व सवाल</h2>
-                {questions.length === 0 ? (
-                  <p className="text-center opacity-40 py-20 italic">अभी कोई सवाल नहीं है</p>
-                ) : questions.map(q => (
-                  <Card key={q.id} className={cn("p-5 rounded-[2rem] border-2", q.hasAnswer ? "opacity-60" : "border-blue-500/30 shadow-lg", isNight ? "bg-zinc-900" : "bg-white")}>
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-[10px] font-black uppercase text-blue-500 tracking-widest">{q.remedyName?.hi}</span>
-                      <span className="text-[10px] opacity-40 font-bold flex items-center gap-1"><Clock className="w-3 h-3" /> {q.timestamp ? new Date(q.timestamp.toMillis()).toLocaleString() : ''}</span>
-                    </div>
-                    <div className="p-4 rounded-xl bg-primary/5 mb-4 border border-dashed">
-                      <p className="font-bold text-sm">{q.question}</p>
-                      <p className="text-[9px] opacity-40 mt-1">From: {q.userId}</p>
-                    </div>
-                    {q.answer ? (
-                      <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                        <p className="text-[10px] font-black text-emerald-600 mb-1">आपका जवाब (Replied):</p>
-                        <p className="text-sm font-medium">{q.answer}</p>
+                <h2 className="text-xl font-headline font-black mb-4 flex items-center gap-2">
+                  <MessageSquare className="text-blue-500" /> यूज़र्स के अनुभव व सवाल
+                </h2>
+                
+                {!selectedThreadKey ? (
+                  <div className="grid gap-3">
+                    {groupedThreads.length === 0 ? (
+                      <p className="text-center opacity-40 py-20 italic">अभी कोई बातचीत नहीं है</p>
+                    ) : groupedThreads.map(thread => (
+                      <Card 
+                        key={thread.key} 
+                        onClick={() => setSelectedThreadKey(thread.key)}
+                        className={cn(
+                          "p-5 rounded-[2rem] border-2 cursor-pointer transition-all hover:scale-[1.01] active:scale-95",
+                          thread.hasUnread ? "border-blue-500 shadow-md bg-blue-500/5" : "opacity-70 grayscale-[0.5]",
+                          isNight ? "bg-zinc-900" : "bg-white"
+                        )}
+                      >
+                        <div className="flex justify-between items-start mb-2">
+                          <span className="text-[10px] font-black uppercase text-blue-500 tracking-[0.2em]">{thread.remedyName?.hi || 'नया सवाल'}</span>
+                          <span className="text-[10px] opacity-40 font-bold flex items-center gap-1">
+                            <Clock className="w-3 h-3" /> {thread.lastTimestamp ? new Date(thread.lastTimestamp.toMillis()).toLocaleString() : ''}
+                          </span>
+                        </div>
+                        <p className="font-bold text-sm">User: {thread.userId}</p>
+                        <p className="text-xs opacity-60 line-clamp-1 mt-1 italic">{thread.messages[thread.messages.length - 1].question || thread.messages[thread.messages.length - 1].answer}</p>
+                      </Card>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex flex-col h-[70vh] rounded-[2.5rem] border-2 overflow-hidden bg-zinc-900/5">
+                    <div className="p-4 border-b flex items-center justify-between bg-primary/5">
+                      <Button variant="ghost" size="sm" onClick={() => setSelectedThreadKey(null)}><ChevronLeft className="mr-2 w-4 h-4"/> वापस थ्रेड्स</Button>
+                      <div className="text-center">
+                        <p className="text-[10px] font-black uppercase opacity-40">User ID: {selectedThreadKey.split('_')[0]}</p>
                       </div>
-                    ) : (
+                      <div className="w-20" />
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                      {groupedThreads.find(t => t.key === selectedThreadKey)?.messages.map((q: any) => (
+                        <div key={q.id} className="space-y-4">
+                          {/* User Message Bubble */}
+                          {q.question && (
+                            <div className="flex flex-col items-start space-y-1">
+                              <div className="flex items-end gap-2 group max-w-[85%]">
+                                <div className={cn("px-4 py-2 rounded-2xl rounded-tl-none border shadow-sm", isNight ? "bg-zinc-800 border-white/10" : "bg-white border-primary/5")}>
+                                  {editingMessageId === q.id && editField === 'question' ? (
+                                    <div className="flex gap-2 min-w-[200px]">
+                                      <Input value={editValue} onChange={e => setEditValue(e.target.value)} className="h-8 text-sm" autoFocus />
+                                      <Button size="icon" className="h-8 w-8" onClick={() => handleSaveEdit(q.id, 'question')}><Check className="w-3 h-3"/></Button>
+                                    </div>
+                                  ) : (
+                                    <p className="text-sm font-bold">{q.question}</p>
+                                  )}
+                                </div>
+                                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <button onClick={() => { setEditingMessageId(q.id); setEditField('question'); setEditValue(q.question); }} className="p-1 hover:text-blue-500"><Pencil className="w-3 h-3"/></button>
+                                  <button onClick={() => handleDeleteMessage(q.id)} className="p-1 hover:text-red-500"><Trash2 className="w-3 h-3"/></button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Admin Reply Bubble */}
+                          {q.answer && (
+                            <div className="flex flex-col items-end space-y-1">
+                              <div className="flex items-end gap-2 group flex-row-reverse max-w-[85%]">
+                                <div className="px-4 py-2 rounded-2xl rounded-tr-none border-2 border-accent/40 bg-accent/5 shadow-md">
+                                  {editingMessageId === q.id && editField === 'answer' ? (
+                                    <div className="flex gap-2 min-w-[200px]">
+                                      <Input value={editValue} onChange={e => setEditValue(e.target.value)} className="h-8 text-sm" autoFocus />
+                                      <Button size="icon" className="h-8 w-8 bg-accent" onClick={() => handleSaveEdit(q.id, 'answer')}><Check className="w-3 h-3"/></Button>
+                                    </div>
+                                  ) : (
+                                    <p className="text-sm font-medium">{q.answer}</p>
+                                  )}
+                                </div>
+                                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <button onClick={() => { setEditingMessageId(q.id); setEditField('answer'); setEditValue(q.answer); }} className="p-1 hover:text-blue-500"><Pencil className="w-3 h-3"/></button>
+                                  <button onClick={() => handleDeleteMessage(q.id)} className="p-1 hover:text-red-500"><Trash2 className="w-3 h-3"/></button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="p-4 bg-white/5 border-t border-white/10">
                       <div className="flex gap-2">
                         <Input 
-                          placeholder="अपना आधिकारिक जवाब लिखें..." 
-                          className={isNight ? "bg-black" : ""} 
-                          value={replyText[q.id] || ''}
-                          onChange={e => setReplyText(prev => ({...prev, [q.id]: e.target.value}))}
+                          placeholder="अपना संदेश यहाँ लिखें..." 
+                          value={replyText[selectedThreadKey] || ''} 
+                          onChange={e => setReplyText(prev => ({...prev, [selectedThreadKey!]: e.target.value}))}
+                          onKeyDown={e => e.key === 'Enter' && handleSendAdminChat(selectedThreadKey!)}
+                          className={isNight ? "bg-black/40" : "bg-white"}
                         />
-                        <Button onClick={() => handleReply(q.id)} className="bg-blue-600 hover:bg-blue-700 text-white"><Send className="w-4 h-4" /></Button>
+                        <Button onClick={() => handleSendAdminChat(selectedThreadKey!)} className="bg-accent text-white px-6"><Send className="w-4 h-4 mr-2" /> भेजें</Button>
                       </div>
-                    )}
-                  </Card>
-                ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
