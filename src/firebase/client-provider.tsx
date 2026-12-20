@@ -7,8 +7,10 @@ import { FirebaseErrorListener } from '@/components/FirebaseErrorListener';
 
 export function FirebaseClientProvider({ children }: { children: React.ReactNode }) {
   const [services, setServices] = useState<ReturnType<typeof initializeFirebase> | null>(null);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     // Initializing Firebase on the client side
     try {
       setServices(initializeFirebase());
@@ -17,18 +19,24 @@ export function FirebaseClientProvider({ children }: { children: React.ReactNode
     }
   }, []);
 
-  // Prevent white screen during initialization by returning a themed placeholder
-  if (!services) return <div className="min-h-screen bg-[#FDFBF7]" />;
-
+  // To fix hydration error, we ensure the initial render on both server and client
+  // produces the same tree. On the server and during the first client pass,
+  // 'mounted' is false, so it renders only the container div.
   return (
     <FirebaseProvider
-      app={services.app}
-      firestore={services.firestore}
-      auth={services.auth}
-      storage={services.storage}
+      app={services?.app ?? null}
+      firestore={services?.firestore ?? null}
+      auth={services?.auth ?? null}
+      storage={services?.storage ?? null}
     >
-      <FirebaseErrorListener />
-      {children}
+      <div className="min-h-screen bg-[#FDFBF7]">
+        {mounted && services ? (
+          <>
+            <FirebaseErrorListener />
+            {children}
+          </>
+        ) : null}
+      </div>
     </FirebaseProvider>
   );
 }
