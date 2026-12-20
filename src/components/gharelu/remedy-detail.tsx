@@ -20,7 +20,8 @@ import {
   MessageSquare,
   Sparkles,
   Loader2,
-  Eye
+  Eye,
+  Lock
 } from 'lucide-react';
 import { cn, toEnglishDigits } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -628,6 +629,17 @@ export const RemedyDetail = ({ remedy, theme, lang, isFavorite, onToggleFavorite
         </div>
 
         <div className="space-y-3 pt-4 border-t border-accent/10">
+          <div className="flex items-center gap-1.5 px-1 pb-0.5">
+            <Lock className={cn("w-3 h-3", isNight ? "text-accent" : "text-primary/60")} />
+            <p className={cn(
+              "text-[10px] font-black uppercase tracking-widest",
+              isNight ? "text-white/40" : "text-muted-foreground/60"
+            )}>
+              {isHindi 
+                ? 'आपका संदेश निजी है और इसे आपके अलावा कोई नहीं देख सकता' 
+                : 'Your message is private and visible only to you'}
+            </p>
+          </div>
           <Textarea 
             placeholder={labels.qaPlaceholder}
             value={question}
