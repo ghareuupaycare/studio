@@ -11,7 +11,7 @@ export function FirebaseClientProvider({ children }: { children: React.ReactNode
 
   useEffect(() => {
     setMounted(true);
-    // Initializing Firebase on the client side
+    // Initializing Firebase on the client side only
     try {
       setServices(initializeFirebase());
     } catch (err) {
@@ -19,9 +19,9 @@ export function FirebaseClientProvider({ children }: { children: React.ReactNode
     }
   }, []);
 
-  // To fix hydration error, we ensure the initial render on both server and client
-  // produces the same tree. On the server and during the first client pass,
-  // 'mounted' is false, so it renders only the container div.
+  // Hydration safety: Next.js requires the server-rendered HTML and the first client-rendered
+  // HTML to be identical. We render the provider but defer its active state (and children)
+  // until after the component has mounted on the client.
   return (
     <FirebaseProvider
       app={services?.app ?? null}
@@ -29,14 +29,12 @@ export function FirebaseClientProvider({ children }: { children: React.ReactNode
       auth={services?.auth ?? null}
       storage={services?.storage ?? null}
     >
-      <div className="min-h-screen bg-[#FDFBF7]">
-        {mounted && services ? (
-          <>
-            <FirebaseErrorListener />
-            {children}
-          </>
-        ) : null}
-      </div>
+      {mounted && services ? (
+        <>
+          <FirebaseErrorListener />
+          {children}
+        </>
+      ) : null}
     </FirebaseProvider>
   );
 }
