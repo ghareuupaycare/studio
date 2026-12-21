@@ -170,6 +170,7 @@ function GhareluUpayAppContent() {
       setLivePosts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post)));
     });
 
+    // REPLIES LISTENER: Live sync for Vaidya Ji answers
     const myChatId = getChatUserId();
     const unsubAnswers = onSnapshot(query(
       collection(db, 'questions'),

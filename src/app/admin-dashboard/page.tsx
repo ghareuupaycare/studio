@@ -149,7 +149,9 @@ export default function AdminDashboard() {
         };
       }
       groups[key].messages.push(q);
-      if (!q.hasAnswer) groups[key].hasUnread = true;
+      // Logic for thread unread badge
+      if (q.question && !q.hasAnswer) groups[key].hasUnread = true;
+      
       const ts = q.timestamp?.toMillis() || 0;
       if (ts > (groups[key].lastTimestamp?.toMillis() || 0)) {
         groups[key].lastTimestamp = q.timestamp;
@@ -164,7 +166,7 @@ export default function AdminDashboard() {
   const formatTime = (ts: any) => {
     try {
       const ms = ts?.toMillis?.() || ts?.seconds * 1000 || new Date(ts).getTime();
-      return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
     } catch (e) { return ""; }
   };
 
@@ -310,7 +312,7 @@ export default function AdminDashboard() {
     const thread = groupedThreads.find(t => t.key === threadKey);
     if (!thread) return;
 
-    const latestUnanswered = [...thread.messages].reverse().find(m => !m.hasAnswer);
+    const latestUnanswered = [...thread.messages].reverse().find(m => m.question && !m.hasAnswer);
     
     try {
       if (latestUnanswered) {
@@ -536,7 +538,7 @@ export default function AdminDashboard() {
                         <div className="flex justify-between items-start mb-2">
                           <span className="text-[10px] font-black uppercase text-blue-500 tracking-[0.2em]">{thread.remedyName?.hi || 'नया सवाल'}</span>
                           <span className="text-[10px] opacity-40 font-bold flex items-center gap-1">
-                            <Clock className="w-3 h-3" /> {thread.lastTimestamp ? new Date(thread.lastTimestamp.toMillis()).toLocaleString() : ''}
+                            <Clock className="w-3 h-3" /> {thread.lastTimestamp ? formatDate(thread.lastTimestamp) + ', ' + formatTime(thread.lastTimestamp) : ''}
                           </span>
                         </div>
                         <p className="font-bold text-sm">User: {thread.userId}</p>
@@ -567,7 +569,7 @@ export default function AdminDashboard() {
                                   <div className={cn(
                                     "px-4 py-2 rounded-2xl rounded-tl-none border shadow-sm transition-all", 
                                     isUnanswered 
-                                      ? (isNight ? "bg-blue-900/20 border-blue-500/50" : "bg-blue-50 border-blue-200")
+                                      ? (isNight ? "bg-blue-900/20 border-blue-500/50" : "bg-blue-50 border-blue-500/40 shadow-inner")
                                       : (isNight ? "bg-zinc-800 border-white/10" : "bg-white border-primary/5")
                                   )}>
                                     {editingMessageId === q.id && editField === 'question' ? (
