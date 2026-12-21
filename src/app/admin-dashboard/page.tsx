@@ -161,6 +161,20 @@ export default function AdminDashboard() {
     );
   }, [questions]);
 
+  const formatTime = (ts: any) => {
+    try {
+      const ms = ts?.toMillis?.() || ts?.seconds * 1000 || new Date(ts).getTime();
+      return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return ""; }
+  };
+
+  const formatDate = (ts: any) => {
+    try {
+      const ms = ts?.toMillis?.() || ts?.seconds * 1000 || new Date(ts).getTime();
+      return new Date(ms).toLocaleDateString([], { day: 'numeric', month: 'short' });
+    } catch (e) { return ""; }
+  };
+
   const handleInputChange = (e: any) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
@@ -508,11 +522,17 @@ export default function AdminDashboard() {
                         key={thread.key} 
                         onClick={() => setSelectedThreadKey(thread.key)}
                         className={cn(
-                          "p-5 rounded-[2rem] border-2 cursor-pointer transition-all hover:scale-[1.01] active:scale-95",
+                          "p-5 rounded-[2rem] border-2 cursor-pointer transition-all hover:scale-[1.01] active:scale-95 relative",
                           thread.hasUnread ? "border-blue-500 shadow-md bg-blue-500/5" : "opacity-70 grayscale-[0.5]",
                           isNight ? "bg-zinc-900" : "bg-white"
                         )}
                       >
+                        {thread.hasUnread && (
+                          <span className="absolute -top-1 -right-1 flex h-4 w-4">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-4 w-4 bg-red-500 border-2 border-white"></span>
+                          </span>
+                        )}
                         <div className="flex justify-between items-start mb-2">
                           <span className="text-[10px] font-black uppercase text-blue-500 tracking-[0.2em]">{thread.remedyName?.hi || 'नया सवाल'}</span>
                           <span className="text-[10px] opacity-40 font-bold flex items-center gap-1">
@@ -535,53 +555,68 @@ export default function AdminDashboard() {
                     </div>
 
                     <div className="flex-1 overflow-y-auto p-6 space-y-6">
-                      {groupedThreads.find(t => t.key === selectedThreadKey)?.messages.map((q: any) => (
-                        <div key={q.id} className="space-y-4">
-                          {/* User Message Bubble */}
-                          {q.question && (
-                            <div className="flex flex-col items-start space-y-1">
-                              <div className="flex items-end gap-2 group max-w-[85%]">
-                                <div className={cn("px-4 py-2 rounded-2xl rounded-tl-none border shadow-sm", isNight ? "bg-zinc-800 border-white/10" : "bg-white border-primary/5")}>
-                                  {editingMessageId === q.id && editField === 'question' ? (
-                                    <div className="flex gap-2 min-w-[200px]">
-                                      <Input value={editValue} onChange={e => setEditValue(e.target.value)} className="h-8 text-sm" autoFocus />
-                                      <Button size="icon" className="h-8 w-8" onClick={() => handleSaveEdit(q.id, 'question')}><Check className="w-3 h-3"/></Button>
-                                    </div>
-                                  ) : (
-                                    <p className="text-sm font-bold">{q.question}</p>
-                                  )}
+                      {groupedThreads.find(t => t.key === selectedThreadKey)?.messages.map((q: any) => {
+                        const isUnanswered = q.question && !q.hasAnswer;
+                        
+                        return (
+                          <div key={q.id} className="space-y-4">
+                            {/* User Message Bubble */}
+                            {q.question && (
+                              <div className="flex flex-col items-start space-y-1">
+                                <div className="flex items-end gap-2 group max-w-[85%]">
+                                  <div className={cn(
+                                    "px-4 py-2 rounded-2xl rounded-tl-none border shadow-sm transition-all", 
+                                    isUnanswered 
+                                      ? (isNight ? "bg-blue-900/20 border-blue-500/50" : "bg-blue-50 border-blue-200")
+                                      : (isNight ? "bg-zinc-800 border-white/10" : "bg-white border-primary/5")
+                                  )}>
+                                    {editingMessageId === q.id && editField === 'question' ? (
+                                      <div className="flex gap-2 min-w-[200px]">
+                                        <Input value={editValue} onChange={e => setEditValue(e.target.value)} className="h-8 text-sm" autoFocus />
+                                        <Button size="icon" className="h-8 w-8" onClick={() => handleSaveEdit(q.id, 'question')}><Check className="w-3 h-3"/></Button>
+                                      </div>
+                                    ) : (
+                                      <p className="text-sm font-bold">{q.question}</p>
+                                    )}
+                                  </div>
+                                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <button onClick={() => { setEditingMessageId(q.id); setEditField('question'); setEditValue(q.question); }} className="p-1 hover:text-blue-500"><Pencil className="w-3 h-3"/></button>
+                                    <button onClick={() => handleDeleteMessage(q.id)} className="p-1 hover:text-red-500"><Trash2 className="w-3 h-3"/></button>
+                                  </div>
                                 </div>
-                                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                  <button onClick={() => { setEditingMessageId(q.id); setEditField('question'); setEditValue(q.question); }} className="p-1 hover:text-blue-500"><Pencil className="w-3 h-3"/></button>
-                                  <button onClick={() => handleDeleteMessage(q.id)} className="p-1 hover:text-red-500"><Trash2 className="w-3 h-3"/></button>
-                                </div>
+                                <span className="text-[9px] font-bold opacity-30 ml-1">
+                                  {formatDate(q.timestamp)}, {formatTime(q.timestamp)}
+                                </span>
                               </div>
-                            </div>
-                          )}
+                            )}
 
-                          {/* Admin Reply Bubble */}
-                          {q.answer && (
-                            <div className="flex flex-col items-end space-y-1">
-                              <div className="flex items-end gap-2 group flex-row-reverse max-w-[85%]">
-                                <div className="px-4 py-2 rounded-2xl rounded-tr-none border-2 border-accent/40 bg-accent/5 shadow-md">
-                                  {editingMessageId === q.id && editField === 'answer' ? (
-                                    <div className="flex gap-2 min-w-[200px]">
-                                      <Input value={editValue} onChange={e => setEditValue(e.target.value)} className="h-8 text-sm" autoFocus />
-                                      <Button size="icon" className="h-8 w-8 bg-accent" onClick={() => handleSaveEdit(q.id, 'answer')}><Check className="w-3 h-3"/></Button>
-                                    </div>
-                                  ) : (
-                                    <p className="text-sm font-medium">{q.answer}</p>
-                                  )}
+                            {/* Admin Reply Bubble */}
+                            {q.answer && (
+                              <div className="flex flex-col items-end space-y-1">
+                                <div className="flex items-end gap-2 group flex-row-reverse max-w-[85%]">
+                                  <div className="px-4 py-2 rounded-2xl rounded-tr-none border-2 border-accent/40 bg-accent/5 shadow-md">
+                                    {editingMessageId === q.id && editField === 'answer' ? (
+                                      <div className="flex gap-2 min-w-[200px]">
+                                        <Input value={editValue} onChange={e => setEditValue(e.target.value)} className="h-8 text-sm" autoFocus />
+                                        <Button size="icon" className="h-8 w-8 bg-accent" onClick={() => handleSaveEdit(q.id, 'answer')}><Check className="w-3 h-3"/></Button>
+                                      </div>
+                                    ) : (
+                                      <p className="text-sm font-medium">{q.answer}</p>
+                                    )}
+                                  </div>
+                                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <button onClick={() => { setEditingMessageId(q.id); setEditField('answer'); setEditValue(q.answer); }} className="p-1 hover:text-blue-500"><Pencil className="w-3 h-3"/></button>
+                                    <button onClick={() => handleDeleteMessage(q.id)} className="p-1 hover:text-red-500"><Trash2 className="w-3 h-3"/></button>
+                                  </div>
                                 </div>
-                                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                  <button onClick={() => { setEditingMessageId(q.id); setEditField('answer'); setEditValue(q.answer); }} className="p-1 hover:text-blue-500"><Pencil className="w-3 h-3"/></button>
-                                  <button onClick={() => handleDeleteMessage(q.id)} className="p-1 hover:text-red-500"><Trash2 className="w-3 h-3"/></button>
-                                </div>
+                                <span className="text-[9px] font-bold opacity-30 mr-1">
+                                  {formatDate(q.answeredAt || q.timestamp)}, {formatTime(q.answeredAt || q.timestamp)}
+                                </span>
                               </div>
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
 
                     <div className="p-4 bg-white/5 border-t border-white/10">

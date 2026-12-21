@@ -16,6 +16,7 @@ import { useFirestore } from '@/firebase';
 import { collection, onSnapshot, query, orderBy, where, limit } from 'firebase/firestore';
 import { listenToAnnouncement, AnnouncementSettings } from '@/lib/announcement-manager';
 import { Post } from '@/lib/post-manager';
+import { getChatUserId } from '@/lib/chat-sync';
 
 export type Language = 'hi' | 'en';
 export type Theme = 'cream' | 'night';
@@ -71,6 +72,7 @@ function GhareluUpayAppContent() {
   const [livePosts, setLivePosts] = useState<Post[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [readRemedyIds, setReadRemedyIds] = useState<string[]>([]);
+  const [privateAnswers, setPrivateAnswers] = useState<any[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
   const [announcementSettings, setAnnouncementSettings] = useState<AnnouncementSettings | null>(null);
@@ -131,6 +133,7 @@ function GhareluUpayAppContent() {
 
   useEffect(() => {
     if (!db) return;
+    
     const unsubRecipes = onSnapshot(query(collection(db, 'recipes'), orderBy('timestamp', 'desc')), (snapshot) => {
       setLiveRecipes(snapshot.docs.map(doc => {
         const data = doc.data();
@@ -167,8 +170,18 @@ function GhareluUpayAppContent() {
       setLivePosts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post)));
     });
 
+    const myChatId = getChatUserId();
+    const unsubAnswers = onSnapshot(query(
+      collection(db, 'questions'),
+      where('userId', '==', myChatId),
+      where('hasAnswer', '==', true),
+      where('isRead', '==', false)
+    ), (snapshot) => {
+      setPrivateAnswers(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    });
+
     const unsubAnnounce = listenToAnnouncement(db, setAnnouncementSettings);
-    return () => { unsubRecipes(); unsubPosts(); unsubAnnounce(); };
+    return () => { unsubRecipes(); unsubPosts(); unsubAnswers(); unsubAnnounce(); };
   }, [db]);
 
   useEffect(() => {
@@ -206,7 +219,7 @@ function GhareluUpayAppContent() {
     return latestFiveRemedies.filter(r => !readRemedyIds.includes(r.id));
   }, [latestFiveRemedies, readRemedyIds]);
 
-  const hasNewNotifications = unreadRemedies.length > 0;
+  const hasNewNotifications = unreadRemedies.length > 0 || privateAnswers.length > 0;
 
   const handleSelectCategory = (id: string) => {
     setSelectedCategoryId(id); setIsPostsView(false); setSelectedIllnessId(null); setSelectedRemedyId(null); setIsDetailView(false);
@@ -293,7 +306,22 @@ function GhareluUpayAppContent() {
         allPosts={livePosts}
         onToggleFavorite={id => setFavorites(prev => prev.filter(x => x !== id))}
       />
-      <NotificationsOverlay isOpen={isNotificationsOpen} onClose={() => setIsNotificationsOpen(false)} lang={lang} theme={theme} unreadRemedies={unreadRemedies} onMarkAsRead={id => setReadRemedyIds(prev => [...prev, id])} onSelectRemedy={(id, cat) => { setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); setIsNotificationsOpen(false); }} privateAnswers={[]} db={db} />
+      <NotificationsOverlay 
+        isOpen={isNotificationsOpen} 
+        onClose={() => setIsNotificationsOpen(false)} 
+        lang={lang} 
+        theme={theme} 
+        unreadRemedies={unreadRemedies} 
+        onMarkAsRead={id => setReadRemedyIds(prev => [...prev, id])} 
+        onSelectRemedy={(id, cat) => { 
+          setSelectedCategoryId(cat); 
+          setSelectedRemedyId(id); 
+          setIsDetailView(true); 
+          setIsNotificationsOpen(false); 
+        }} 
+        privateAnswers={privateAnswers} 
+        db={db} 
+      />
       <BottomNav lang={lang} theme={theme} currentView={isPostsView ? 'posts' : !selectedCategoryId ? 'home' : 'details'} onViewChange={v => v === 'home' ? handleGoHome() : handleGoPosts()} onOpenSearch={() => setIsSearchOpen(true)} enableScrollHide={isDetailView} />
     </div>
   );
