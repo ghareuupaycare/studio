@@ -135,6 +135,7 @@ export default function AdminDashboard() {
 
   const groupedThreads = useMemo(() => {
     const groups: Record<string, any> = {};
+    // questions is DESC (newest first). Using unshift to get chronological order in threads.
     questions.forEach(q => {
       const key = `${q.userId}_${q.remedyId}`;
       if (!groups[key]) {
@@ -148,7 +149,9 @@ export default function AdminDashboard() {
           hasUnread: false
         };
       }
-      groups[key].messages.push(q);
+      // unshift so the array becomes ASC (oldest first)
+      groups[key].messages.unshift(q);
+      
       // Logic for thread unread badge
       if (q.question && !q.hasAnswer) groups[key].hasUnread = true;
       
@@ -542,7 +545,9 @@ export default function AdminDashboard() {
                           </span>
                         </div>
                         <p className="font-bold text-sm">User: {thread.userId}</p>
-                        <p className="text-xs opacity-60 line-clamp-1 mt-1 italic">{thread.messages[thread.messages.length - 1].question || thread.messages[thread.messages.length - 1].answer}</p>
+                        <p className="text-xs opacity-60 line-clamp-1 mt-1 italic">
+                          {thread.messages[thread.messages.length - 1].question || thread.messages[thread.messages.length - 1].answer}
+                        </p>
                       </Card>
                     ))}
                   </div>

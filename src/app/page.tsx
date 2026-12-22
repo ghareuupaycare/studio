@@ -171,14 +171,16 @@ function GhareluUpayAppContent() {
     });
 
     // REPLIES LISTENER: Live sync for Vaidya Ji answers
+    // Simplified query to avoid composite index issues. Filtering isRead/hasAnswer on client.
     const myChatId = getChatUserId();
     const unsubAnswers = onSnapshot(query(
       collection(db, 'questions'),
-      where('userId', '==', myChatId),
-      where('hasAnswer', '==', true),
-      where('isRead', '==', false)
+      where('userId', '==', myChatId)
     ), (snapshot) => {
-      setPrivateAnswers(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      const filtered = snapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .filter((q: any) => q.hasAnswer && !q.isRead);
+      setPrivateAnswers(filtered);
     });
 
     const unsubAnnounce = listenToAnnouncement(db, setAnnouncementSettings);
