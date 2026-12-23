@@ -10,7 +10,7 @@ import {
   LayoutDashboard, LogOut, PlusCircle, ChevronLeft, 
   ClipboardList, Moon, Sun, MessageSquare, Send, 
   Trash2, Eye, Search, ArrowUpDown, Megaphone, ShoppingBag, FileText, Layout,
-  Save, Loader2, CheckCircle2, Clock, Pencil, X, Check
+  Save, Loader2, CheckCircle2, Clock, Pencil, X, Check, Sparkles
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useFirestore, useStorage } from '@/firebase';
@@ -571,71 +571,89 @@ export default function AdminDashboard() {
                     </div>
 
                     <div className="flex-1 overflow-y-auto p-6 pt-10 space-y-6">
-                      {groupedThreads.find(t => t.key === selectedThreadKey)?.messages.map((q: any) => {
-                        // EMPTY BUBBLE GUARD
-                        if (!q.question?.trim() && !q.answer?.trim()) return null;
-                        
-                        const isUnanswered = q.question && !q.hasAnswer;
-                        
-                        return (
-                          <div key={q.id} className="space-y-4">
-                            {/* User Message Bubble */}
-                            {q.question?.trim() && (
-                              <div className="flex flex-col items-start space-y-1">
-                                <div className="flex items-end gap-2 group max-w-[85%]">
-                                  <div className={cn(
-                                    "px-4 py-2 rounded-2xl rounded-tl-none border shadow-sm transition-all", 
-                                    isUnanswered 
-                                      ? (isNight ? "bg-blue-900/20 border-blue-500/50" : "bg-blue-50 border-blue-500/40 shadow-inner")
-                                      : (isNight ? "bg-zinc-800 border-white/10" : "bg-white border-primary/5")
-                                  )}>
-                                    {editingMessageId === q.id && editField === 'question' ? (
-                                      <div className="flex gap-2 min-w-[200px]">
-                                        <Input value={editValue} onChange={e => setEditValue(e.target.value)} className="h-8 text-sm" autoFocus />
-                                        <Button size="icon" className="h-8 w-8" onClick={() => handleSaveEdit(q.id, 'question')}><Check className="w-3 h-3"/></Button>
-                                      </div>
-                                    ) : (
-                                      <p className="text-sm font-bold">{q.question}</p>
-                                    )}
-                                  </div>
-                                  <div className="flex gap-1 transition-opacity opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
-                                    <button onClick={() => { setEditingMessageId(q.id); setEditField('question'); setEditValue(q.question); }} className="p-1 hover:text-blue-500"><Pencil className="w-3 h-3"/></button>
-                                    <button onClick={() => handleDeleteMessage(q.id)} className="p-1 hover:text-red-500"><Trash2 className="w-3 h-3"/></button>
-                                  </div>
-                                </div>
-                                <span className="text-[9px] font-bold opacity-30 ml-1">
-                                  {formatDate(q.timestamp)}, {formatTime(q.timestamp)}
-                                </span>
-                              </div>
-                            )}
+                      {(() => {
+                        const thread = groupedThreads.find(t => t.key === selectedThreadKey);
+                        if (!thread) return null;
 
-                            {/* Admin Reply Bubble */}
-                            {q.answer?.trim() && (
-                              <div className="flex flex-col items-end space-y-1">
-                                <div className="flex items-end gap-2 group flex-row-reverse max-w-[85%]">
-                                  <div className="px-4 py-2 rounded-2xl rounded-tr-none border-2 border-accent/40 bg-accent/5 shadow-md">
-                                    {editingMessageId === q.id && editField === 'answer' ? (
-                                      <div className="flex gap-2 min-w-[200px]">
-                                        <Input value={editValue} onChange={e => setEditValue(e.target.value)} className="h-8 text-sm" autoFocus />
-                                        <Button size="icon" className="h-8 w-8 bg-accent" onClick={() => handleSaveEdit(q.id, 'answer')}><Check className="w-3 h-3"/></Button>
-                                      </div>
-                                    ) : (
-                                      <p className="text-sm font-medium">{q.answer}</p>
-                                    )}
+                        // WHATSAPP FLATTENING: Turn document-pairs into a single chronological timeline
+                        const timeline: any[] = [];
+                        thread.messages.forEach((m: any) => {
+                          if (m.question?.trim()) {
+                            timeline.push({ 
+                              id: m.id, 
+                              type: 'user', 
+                              text: m.question, 
+                              time: m.timestamp, 
+                              field: 'question',
+                              isUnanswered: !m.hasAnswer
+                            });
+                          }
+                          if (m.answer?.trim()) {
+                            timeline.push({ 
+                              id: m.id, 
+                              type: 'admin', 
+                              text: m.answer, 
+                              time: m.answeredAt || m.timestamp, 
+                              field: 'answer'
+                            });
+                          }
+                        });
+
+                        // Strict Sort by time
+                        timeline.sort((a, b) => {
+                          const tA = a.time?.toMillis?.() || a.time?.seconds * 1000 || 0;
+                          const tB = b.time?.toMillis?.() || b.time?.seconds * 1000 || 0;
+                          return tA - tB;
+                        });
+
+                        return timeline.map((msg, idx) => (
+                          <div key={`${msg.id}_${msg.field}_${idx}`} className={cn(
+                            "flex flex-col w-full",
+                            msg.type === 'user' ? "items-start" : "items-end"
+                          )}>
+                            <div className={cn(
+                              "flex items-end gap-2 group max-w-[85%]",
+                              msg.type === 'admin' && "flex-row-reverse"
+                            )}>
+                              <div className={cn(
+                                "px-4 py-2 rounded-2xl border shadow-sm transition-all",
+                                msg.type === 'user' 
+                                  ? (msg.isUnanswered 
+                                      ? (isNight ? "bg-blue-900/20 border-blue-500/50 rounded-tl-none" : "bg-blue-50 border-blue-500/40 shadow-inner rounded-tl-none")
+                                      : (isNight ? "bg-zinc-800 border-white/10 rounded-tl-none" : "bg-white border-primary/5 rounded-tl-none"))
+                                  : "bg-accent/5 border-2 border-accent/40 rounded-tr-none"
+                              )}>
+                                {msg.type === 'admin' && (
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <div className="bg-accent p-0.5 rounded-full"><Sparkles className="w-2 h-2 text-white" /></div>
+                                    <span className="text-[9px] font-black text-accent uppercase tracking-[0.2em]">वैद्य जी</span>
                                   </div>
-                                  <div className="flex gap-1 transition-opacity opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
-                                    <button onClick={() => { setEditingMessageId(q.id); setEditField('answer'); setEditValue(q.answer); }} className="p-1 hover:text-blue-500"><Pencil className="w-3 h-3"/></button>
-                                    <button onClick={() => handleDeleteMessage(q.id)} className="p-1 hover:text-red-500"><Trash2 className="w-3 h-3"/></button>
+                                )}
+
+                                {editingMessageId === msg.id && editField === msg.field ? (
+                                  <div className="flex gap-2 min-w-[200px]">
+                                    <Input value={editValue} onChange={e => setEditValue(e.target.value)} className="h-8 text-sm" autoFocus />
+                                    <Button size="icon" className={cn("h-8 w-8", msg.type === 'admin' && "bg-accent")} onClick={() => handleSaveEdit(msg.id, msg.field)}><Check className="w-3 h-3"/></Button>
                                   </div>
-                                </div>
-                                <span className="text-[9px] font-bold opacity-30 mr-1">
-                                  {formatDate(q.answeredAt || q.timestamp)}, {formatTime(q.answeredAt || q.timestamp)}
-                                </span>
+                                ) : (
+                                  <p className={cn("text-sm font-bold", msg.type === 'admin' && "font-medium")}>{msg.text}</p>
+                                )}
                               </div>
-                            )}
+
+                              <div className="flex gap-1 transition-opacity opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+                                <button onClick={() => { setEditingMessageId(msg.id); setEditField(msg.field); setEditValue(msg.text); }} className="p-1 hover:text-blue-500"><Pencil className="w-3 h-3"/></button>
+                                <button onClick={() => handleDeleteMessage(msg.id)} className="p-1 hover:text-red-500"><Trash2 className="w-3 h-3"/></button>
+                              </div>
+                            </div>
+                            <span className={cn(
+                              "text-[9px] font-bold opacity-30 mt-1",
+                              msg.type === 'user' ? "ml-1" : "mr-1 text-right"
+                            )}>
+                              {formatDate(msg.time)}, {formatTime(msg.time)}
+                            </span>
                           </div>
-                        );
-                      })}
+                        ));
+                      })()}
                     </div>
 
                     <div className="p-4 bg-white/5 border-t border-white/10">
