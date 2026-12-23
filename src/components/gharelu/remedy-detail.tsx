@@ -585,40 +585,47 @@ export const RemedyDetail = ({ remedy, theme, lang, isFavorite, onToggleFavorite
       )}>
         <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar flex flex-col pt-2 mb-6">
           {chatThread.length > 0 ? (
-            chatThread.map((item) => (
-              <div key={item.id} className="space-y-1 animate-in slide-in-from-bottom-2 duration-300 w-full flex flex-col">
-                <div className="w-full flex flex-col items-end">
-                  <div className={cn(
-                    "px-4 py-2 rounded-2xl rounded-tr-none max-w-[85%] border shadow-sm",
-                    isNight ? "bg-zinc-800 border-accent/20 text-white" : "bg-muted/30 border-primary/5 text-primary"
-                  )}>
-                    <p className="text-[14px] font-bold leading-tight">{item.question}</p>
-                  </div>
-                  <span className="text-[9px] font-bold opacity-40 mt-1 mr-1">
-                    {formatDate(item.timestamp)}, {formatTime(item.timestamp)}
-                  </span>
-                </div>
+            chatThread.map((item) => {
+              // EMPTY BUBBLE GUARD
+              if (!item.question?.trim() && !item.answer?.trim()) return null;
 
-                {item.answer && (
-                  <div className="w-full flex flex-col items-start mt-4">
-                    <div className={cn(
-                      "px-4 py-2 rounded-2xl rounded-tl-none max-w-[85%] border-2 border-accent/40 bg-accent/5 shadow-md animate-in fade-in duration-500"
-                    )}>
-                      <div className="flex items-center gap-2 mb-1">
-                        <div className="bg-accent p-0.5 rounded-full"><Sparkles className="w-2.5 h-2.5 text-white" /></div>
-                        <span className="text-[9px] font-black text-accent uppercase tracking-[0.2em]">वैद्य जी</span>
+              return (
+                <div key={item.id} className="space-y-1 animate-in slide-in-from-bottom-2 duration-300 w-full flex flex-col">
+                  {item.question?.trim() && (
+                    <div className="w-full flex flex-col items-end">
+                      <div className={cn(
+                        "px-4 py-2 rounded-2xl rounded-tr-none max-w-[85%] border shadow-sm",
+                        isNight ? "bg-zinc-800 border-accent/20 text-white" : "bg-muted/30 border-primary/5 text-primary"
+                      )}>
+                        <p className="text-[14px] font-bold leading-tight">{item.question}</p>
                       </div>
-                      <p className="text-[14px] font-medium leading-tight">{item.answer}</p>
-                    </div>
-                    {item.answeredAt && (
-                      <span className="text-[9px] font-bold opacity-40 mt-1 ml-1">
-                        {formatDate(item.answeredAt)}, {formatTime(item.answeredAt)}
+                      <span className="text-[9px] font-bold opacity-40 mt-1 mr-1">
+                        {formatDate(item.timestamp)}, {formatTime(item.timestamp)}
                       </span>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))
+                    </div>
+                  )}
+
+                  {item.answer?.trim() && (
+                    <div className="w-full flex flex-col items-start mt-4">
+                      <div className={cn(
+                        "px-4 py-2 rounded-2xl rounded-tl-none max-w-[85%] border-2 border-accent/40 bg-accent/5 shadow-md animate-in fade-in duration-500"
+                      )}>
+                        <div className="flex items-center gap-2 mb-1">
+                          <div className="bg-accent p-0.5 rounded-full"><Sparkles className="w-2.5 h-2.5 text-white" /></div>
+                          <span className="text-[9px] font-black text-accent uppercase tracking-[0.2em]">वैद्य जी</span>
+                        </div>
+                        <p className="text-[14px] font-medium leading-tight">{item.answer}</p>
+                      </div>
+                      {item.answeredAt && (
+                        <span className="text-[9px] font-bold opacity-40 mt-1 ml-1">
+                          {formatDate(item.answeredAt)}, {formatTime(item.answeredAt)}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
           ) : (
             <div className="py-12 text-center opacity-30 flex flex-col items-center gap-4">
               <MessageSquare className="w-12 h-12" />

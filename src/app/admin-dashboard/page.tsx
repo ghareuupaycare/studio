@@ -135,7 +135,6 @@ export default function AdminDashboard() {
 
   const groupedThreads = useMemo(() => {
     const groups: Record<string, any> = {};
-    // questions is DESC (newest first). Using unshift to get chronological order in threads.
     questions.forEach(q => {
       const key = `${q.userId}_${q.remedyId}`;
       if (!groups[key]) {
@@ -149,20 +148,30 @@ export default function AdminDashboard() {
           hasUnread: false
         };
       }
-      // unshift so the array becomes ASC (oldest first)
-      groups[key].messages.unshift(q);
+      groups[key].messages.push(q);
       
       // Logic for thread unread badge
       if (q.question && !q.hasAnswer) groups[key].hasUnread = true;
       
-      const ts = q.timestamp?.toMillis() || 0;
-      if (ts > (groups[key].lastTimestamp?.toMillis() || 0)) {
+      const ts = q.timestamp?.toMillis() || q.timestamp?.seconds * 1000 || 0;
+      if (ts > (groups[key].lastTimestamp?.toMillis() || groups[key].lastTimestamp?.seconds * 1000 || 0)) {
         groups[key].lastTimestamp = q.timestamp;
       }
     });
 
-    return Object.values(groups).sort((a: any, b: any) => 
-      (b.lastTimestamp?.toMillis() || 0) - (a.lastTimestamp?.toMillis() || 0)
+    const result = Object.values(groups).map((g: any) => {
+      // STRICT CHRONOLOGICAL SORT within thread
+      g.messages.sort((a: any, b: any) => {
+        const tA = a.timestamp?.toMillis?.() || a.timestamp?.seconds * 1000 || 0;
+        const tB = b.timestamp?.toMillis?.() || b.timestamp?.seconds * 1000 || 0;
+        return tA - tB;
+      });
+      return g;
+    });
+
+    return result.sort((a: any, b: any) => 
+      (b.lastTimestamp?.toMillis() || b.lastTimestamp?.seconds * 1000 || 0) - 
+      (a.lastTimestamp?.toMillis() || a.lastTimestamp?.seconds * 1000 || 0)
     );
   }, [questions]);
 
@@ -561,14 +570,17 @@ export default function AdminDashboard() {
                       <div className="w-20" />
                     </div>
 
-                    <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                    <div className="flex-1 overflow-y-auto p-6 pt-10 space-y-6">
                       {groupedThreads.find(t => t.key === selectedThreadKey)?.messages.map((q: any) => {
+                        // EMPTY BUBBLE GUARD
+                        if (!q.question?.trim() && !q.answer?.trim()) return null;
+                        
                         const isUnanswered = q.question && !q.hasAnswer;
                         
                         return (
                           <div key={q.id} className="space-y-4">
                             {/* User Message Bubble */}
-                            {q.question && (
+                            {q.question?.trim() && (
                               <div className="flex flex-col items-start space-y-1">
                                 <div className="flex items-end gap-2 group max-w-[85%]">
                                   <div className={cn(
@@ -586,7 +598,7 @@ export default function AdminDashboard() {
                                       <p className="text-sm font-bold">{q.question}</p>
                                     )}
                                   </div>
-                                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <div className="flex gap-1 transition-opacity opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
                                     <button onClick={() => { setEditingMessageId(q.id); setEditField('question'); setEditValue(q.question); }} className="p-1 hover:text-blue-500"><Pencil className="w-3 h-3"/></button>
                                     <button onClick={() => handleDeleteMessage(q.id)} className="p-1 hover:text-red-500"><Trash2 className="w-3 h-3"/></button>
                                   </div>
@@ -598,7 +610,7 @@ export default function AdminDashboard() {
                             )}
 
                             {/* Admin Reply Bubble */}
-                            {q.answer && (
+                            {q.answer?.trim() && (
                               <div className="flex flex-col items-end space-y-1">
                                 <div className="flex items-end gap-2 group flex-row-reverse max-w-[85%]">
                                   <div className="px-4 py-2 rounded-2xl rounded-tr-none border-2 border-accent/40 bg-accent/5 shadow-md">
@@ -611,7 +623,7 @@ export default function AdminDashboard() {
                                       <p className="text-sm font-medium">{q.answer}</p>
                                     )}
                                   </div>
-                                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <div className="flex gap-1 transition-opacity opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
                                     <button onClick={() => { setEditingMessageId(q.id); setEditField('answer'); setEditValue(q.answer); }} className="p-1 hover:text-blue-500"><Pencil className="w-3 h-3"/></button>
                                     <button onClick={() => handleDeleteMessage(q.id)} className="p-1 hover:text-red-500"><Trash2 className="w-3 h-3"/></button>
                                   </div>
