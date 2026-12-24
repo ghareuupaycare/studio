@@ -21,6 +21,7 @@ import {
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { AdminRemedyList } from '@/components/admin/admin-remedy-list';
 import { AdminForm } from '@/components/admin/admin-form';
+import { AdminViewsManager } from '@/components/admin/admin-views-manager';
 import { cn } from '@/lib/utils';
 import { listenToAllStats, setManualViewCount } from '@/lib/views-manager';
 import { listenToAnnouncement, saveAnnouncement, AnnouncementSettings, COLOR_PRESETS } from '@/lib/announcement-manager';
@@ -497,28 +498,7 @@ export default function AdminDashboard() {
             )}
 
             {view === 'views' && (
-              <Card className={cn("p-6 rounded-[2.5rem] border-2", isNight ? "bg-zinc-900 border-white/10" : "bg-white border-primary/10")}>
-                <h2 className="text-xl font-headline font-black mb-6 flex items-center gap-2"><Eye className="text-orange-500" /> व्यूज मैनेजर (View Count Editor)</h2>
-                <div className="space-y-3">
-                  {recipes.map(r => (
-                    <div key={r.id} className="flex items-center justify-between p-4 border rounded-2xl">
-                      <div className="flex-1">
-                        <p className="font-bold text-sm truncate">{r.remedyTitle?.hi}</p>
-                        <p className="text-[10px] opacity-40">ID: {r.id}</p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <Input 
-                          type="number" 
-                          className="w-24 h-9 text-center font-black" 
-                          defaultValue={stats[r.id]?.viewCount || 0}
-                          onBlur={(e) => handleUpdateViews(r.id, e.target.value)}
-                        />
-                        <span className="text-xs font-bold opacity-60">Views</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </Card>
+              <AdminViewsManager recipes={recipes} stats={stats} db={db} isNight={isNight} />
             )}
 
             {view === 'questions' && (
