@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Plus, Image as ImageIcon, Send, Heart, MessageCircle, Share2, 
   Trash2, Edit3, X, Paperclip, MoreVertical, Sparkles, Loader2, Info, ThumbsUp, Pencil,
-  ZoomIn, ZoomOut, Maximize2, AlertTriangle
+  ZoomIn, ZoomOut, Maximize2, AlertTriangle, Pin, EyeOff
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,8 +28,8 @@ import { useFirestore } from '@/firebase';
 import { collection, query, where, orderBy, onSnapshot, limit, doc, updateDoc } from 'firebase/firestore';
 import { 
   Post, Comment, createPost, compressImage, toggleLike, 
-  toggleFavoritePost, addComment, deletePost, updatePost,
-  deleteComment, updateComment, incrementShareCount
+  addComment, deletePost, updatePost, setPostStatus,
+  deleteComment, setCommentStatus, togglePinComment, incrementShareCount
 } from '@/lib/post-manager';
 import { getStoredUser } from '@/lib/user-auth';
 import { Language, Theme } from '@/app/page';
@@ -89,7 +89,7 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
           const timeB = b.timestamp?.toMillis() || 0;
           return timeB - timeA;
         });
-      setPosts(fetchedPosts.slice(0, 50));
+      setPosts(fetchedPosts);
       setIsLoadingPosts(false);
     });
 
@@ -157,7 +157,9 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
     <div className="space-y-6 max-w-xl mx-auto pb-20 animate-in fade-in duration-500">
       <Card className={cn(cardClass, "p-5 border-accent/20")}>
         <div className="flex gap-3 items-start">
-          <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center text-white shrink-0"><Plus /></div>
+          <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center text-white shrink-0 font-bold">
+            {user?.displayName?.[0] || 'G'}
+          </div>
           <div className="flex-1 space-y-3">
             <Textarea 
               placeholder={isHindi ? "अपना अनुभव या स्वास्थ्य टिप साझा करें..." : "Share your experience or health tip..."}
@@ -186,12 +188,6 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
             </div>
           </div>
         </div>
-        <div className="mt-4 p-3 rounded-xl bg-primary/5 flex items-start gap-2 border border-dashed border-primary/20">
-          <Info className="w-3 h-3 text-primary/40 mt-0.5 shrink-0" />
-          <p className="text-[10px] leading-tight opacity-50 italic">
-            {isHindi ? 'डिस्क्लेमर: यह व्यक्तिगत अनुभव है, इसे चिकित्सा गारंटी न समझें।' : 'Disclaimer: This is personal experience, not a medical guarantee.'}
-          </p>
-        </div>
       </Card>
 
       <div className="space-y-4">
@@ -218,28 +214,15 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
       <UserProfileOverlay isOpen={isPromptOpen} onClose={() => setIsPromptOpen(false)} lang={lang} theme={theme} initialMode="prompt" />
 
       <Dialog open={!!selectedPhoto} onOpenChange={() => setSelectedPhoto(null)}>
-        <DialogContent className={cn(
-          "max-w-none w-full h-full p-0 bg-black/95 border-none flex flex-col items-center justify-center z-[300]",
-          isNight ? "text-white" : "text-white"
-        )}>
+        <DialogContent className="max-w-none w-full h-full p-0 bg-black/95 border-none flex flex-col items-center justify-center z-[300] text-white">
           <DialogTitle className="sr-only">Photo Viewer</DialogTitle>
-          <DialogDescription className="sr-only">Viewing post photo in full screen with zoom.</DialogDescription>
-          
           <div className="absolute top-4 right-4 flex gap-2 z-50">
-            <Button variant="ghost" size="icon" onClick={() => setZoomScale(s => Math.min(s + 0.5, 3))} className="bg-white/10 hover:bg-white/20 rounded-full text-white"><ZoomIn /></Button>
-            <Button variant="ghost" size="icon" onClick={() => setZoomScale(s => Math.max(s - 0.5, 0.5))} className="bg-white/10 hover:bg-white/20 rounded-full text-white"><ZoomOut /></Button>
-            <Button variant="ghost" size="icon" onClick={() => setSelectedPhoto(null)} className="bg-white/10 hover:bg-white/20 rounded-full text-white"><X /></Button>
+            <Button variant="ghost" size="icon" onClick={() => setZoomScale(s => Math.min(s + 0.5, 3))} className="bg-white/10 rounded-full"><ZoomIn /></Button>
+            <Button variant="ghost" size="icon" onClick={() => setZoomScale(s => Math.max(s - 0.5, 0.5))} className="bg-white/10 rounded-full"><ZoomOut /></Button>
+            <Button variant="ghost" size="icon" onClick={() => setSelectedPhoto(null)} className="bg-white/10 rounded-full"><X /></Button>
           </div>
-
           <div className="w-full h-full flex items-center justify-center overflow-auto p-4">
-            {selectedPhoto && (
-              <img 
-                src={selectedPhoto} 
-                className="max-w-full max-h-full transition-transform duration-300 ease-out" 
-                style={{ transform: `scale(${zoomScale})` }}
-                alt="Full View"
-              />
-            )}
+            {selectedPhoto && <img src={selectedPhoto} className="max-w-full max-h-full transition-transform" style={{ transform: `scale(${zoomScale})` }} />}
           </div>
         </DialogContent>
       </Dialog>
@@ -255,207 +238,80 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentText, setCommentText] = useState('');
-  const [editingPost, setEditingPost] = useState<any>(null);
-  const [editingComment, setEditingComment] = useState<any>(null);
-
+  const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const currentUserId = user?.uniqueId || getChatUserId();
   const isAuthor = post.authorId === currentUserId;
   const isFavorite = favorites.includes(`post:${post.id}`);
-  const guestLabel = isHindi ? 'अतिथि' : 'Guest';
-  const authorName = post.authorName || guestLabel;
-
-  const formattedDate = post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleDateString(isHindi ? 'hi-IN' : 'en-US', { day: 'numeric', month: 'short' }) : '';
 
   useEffect(() => {
     if (db) {
-      const likeRef = doc(db, 'post_interactions', `${currentUserId}_like_${post.id}`);
-      const unsub = onSnapshot(likeRef, (snap) => setIsLiked(snap.exists()));
+      const unsub = onSnapshot(doc(db, 'post_interactions', `${currentUserId}_like_${post.id}`), (snap) => setIsLiked(snap.exists()));
       return unsub;
     }
   }, [db, post.id, currentUserId]);
 
-  const handleLike = async () => {
-    await toggleLike(db, post.id, currentUserId);
-  };
-
-  const handleAddComment = async () => {
-    if (!commentText.trim()) return;
-    const guestName = isHindi ? 'अतिथि' : 'Guest';
-    const finalUser = user || { uniqueId: getChatUserId(), displayName: guestName };
-    
-    if (editingComment) {
-      await updateComment(db, editingComment.id, commentText);
-      setEditingComment(null);
-    } else {
-      await addComment(db, post.id, finalUser, commentText);
-    }
-    setCommentText('');
-  };
-
-  const handleShare = async () => {
-    const shareUrl = window.location.origin + `/?remedyId=post:${post.id}`;
-    const shareData = {
-      title: isHindi ? 'घरेलू उपाय केयर पोस्ट' : 'Gharelu Upay Care Post',
-      text: post.text,
-      url: shareUrl
-    };
-
-    try {
-      if (navigator.share) {
-        await navigator.share(shareData);
-        await incrementShareCount(db, post.id);
-      } else {
-        throw new Error('Share not supported');
-      }
-    } catch (e) {
-      // Safe fallback for clipboard
-      try {
-        if (navigator.clipboard) {
-          await navigator.clipboard.writeText(shareUrl);
-          toast({ title: isHindi ? "लिंक कॉपी हो गया" : "Link Copied" });
-          await incrementShareCount(db, post.id);
-        }
-      } catch (clipErr) {
-        console.error("Clipboard failure", clipErr);
-      }
-    }
-  };
-
-  const handleDeletePost = async () => {
-    if (!db) {
-      toast({ variant: "destructive", title: "System Error", description: "Database connection not ready." });
-      return;
-    }
-
-    try {
-      await deletePost(db, post.id);
-      toast({ title: isHindi ? "पोस्ट डिलीट कर दी गई" : "Post Deleted" });
-    } catch (e: any) {
-      console.error("Post delete error:", e);
-      toast({ 
-        variant: "destructive", 
-        title: isHindi ? "डिलीट करने में विफल" : "Delete Failed",
-        description: e.message || "Permission denied or network issue."
-      });
-    }
-  };
-
-  const handleReportPost = async () => {
-    if (!db || !post.id) return;
-    try {
-      await updateDoc(doc(db, 'posts', post.id), { status: 'flagged' });
-      toast({ 
-        title: isHindi ? "पोस्ट रिपोर्ट कर दी गई" : "Post Reported", 
-        description: isHindi ? "हम इसकी समीक्षा करेंगे।" : "We will review it shortly."
-      });
-    } catch (e: any) {
-      toast({ variant: "destructive", title: "Error", description: e.message });
-    }
-  };
-
-  const handleUpdatePost = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!db) return;
-    try {
-      await updatePost(db, post.id, editingPost.text, editingPost.photos);
-      setEditingPost(null);
-      toast({ title: isHindi ? "पोस्ट अपडेट हो गई" : "Post Updated" });
-    } catch (e: any) {
-      toast({ variant: "destructive", title: "Update Failed", description: e.message });
-    }
-  };
-
   useEffect(() => {
     if (showComments && db) {
-      const q = query(collection(db, 'comments'), where('postId', '==', post.id));
-      const unsub = onSnapshot(q, (snap) => {
-        const fetchedComments = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment))
+      const q = query(collection(db, 'comments'), where('postId', '==', post.id), where('status', '==', 'visible'));
+      return onSnapshot(q, (snap) => {
+        const all = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment))
           .sort((a, b) => (a.timestamp?.toMillis() || 0) - (b.timestamp?.toMillis() || 0));
-        setComments(fetchedComments);
+        setComments(all);
       });
-      return unsub;
     }
   }, [showComments, post.id, db]);
 
+  const handleAddComment = async () => {
+    if (!commentText.trim()) return;
+    const finalUser = user || { uniqueId: getChatUserId(), displayName: isHindi ? 'अतिथि' : 'Guest' };
+    await addComment(db, post.id, finalUser, commentText, false, replyTo?.id || null, replyTo?.authorId);
+    setCommentText('');
+    setReplyTo(null);
+  };
+
+  const handleShare = async () => {
+    const shareUrl = `${window.location.origin}/?remedyId=post:${post.id}`;
+    if (navigator.share) {
+      await navigator.share({ title: isHindi ? 'घरेलू उपाय' : 'Gharelu Upay', text: post.text, url: shareUrl });
+      await incrementShareCount(db, post.id);
+    } else {
+      navigator.clipboard.writeText(shareUrl);
+      toast({ title: isHindi ? "लिंक कॉपी हो गया" : "Link Copied" });
+    }
+  };
+
+  // Grouping nested comments
+  const mainComments = comments.filter(c => !c.parentId);
+  const getReplies = (parentId: string) => comments.filter(c => c.parentId === parentId);
+
   return (
-    <Card className={cn(
-      "rounded-[2.5rem] border-2 overflow-hidden transition-all",
-      isNight ? "bg-zinc-950 border-white/10 text-white" : "bg-white border-primary/5 shadow-sm"
-    )}>
+    <Card className={cn("rounded-[2.5rem] border-2 transition-all", isNight ? "bg-zinc-950 border-white/10 text-white" : "bg-white border-primary/5 shadow-sm")}>
       <div className="p-6 space-y-4">
         <div className="flex justify-between items-start">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">{authorName[0]}</div>
+            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">{post.authorName[0]}</div>
             <div>
-              <h4 className="font-bold text-[15px] leading-tight">{authorName}</h4>
-              <p className="text-[10px] opacity-40 uppercase font-black tracking-widest">
-                {formattedDate} {post.edited && <span className="text-accent ml-1">• Edited</span>}
-              </p>
+              <h4 className="font-bold text-[15px]">{post.authorName}</h4>
+              <p className="text-[10px] opacity-40 uppercase font-black">{post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleDateString() : ''}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            {post.status === 'pending' && (
-              <span className="px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-500 text-[10px] font-black uppercase tracking-widest border border-orange-500/20">
-                {isHindi ? 'पेंडिंग' : 'Pending'}
-              </span>
-            )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  className="opacity-40 hover:opacity-100 p-1 h-8 w-8 rounded-full focus-visible:ring-0"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <MoreVertical className="w-5 h-5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className={cn("rounded-xl border-2 z-[150]", isNight ? "bg-zinc-900 border-white/10 text-white" : "bg-white border-primary/5 shadow-xl")}>
-                {isAuthor ? (
-                  <>
-                    <DropdownMenuItem 
-                      onSelect={(e) => {
-                        e.preventDefault();
-                        setEditingPost({ text: post.text, photos: post.photos });
-                      }} 
-                      className="gap-2 font-bold cursor-pointer h-10"
-                    >
-                      <Pencil className="w-4 h-4" /> {isHindi ? 'एडिट करें' : 'Edit'}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onSelect={(e) => {
-                        e.preventDefault();
-                        handleDeletePost();
-                      }} 
-                      className="gap-2 font-bold text-destructive cursor-pointer h-10"
-                    >
-                      <Trash2 className="w-4 h-4" /> {isHindi ? 'डिलीट करें' : 'Delete'}
-                    </DropdownMenuItem>
-                  </>
-                ) : (
-                  <DropdownMenuItem 
-                    onSelect={(e) => {
-                      e.preventDefault();
-                      handleReportPost();
-                    }}
-                    className="gap-2 font-bold text-orange-500 cursor-pointer h-10"
-                  >
-                    <AlertTriangle className="w-4 h-4" /> {isHindi ? 'रिपोर्ट करें' : 'Report'}
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="opacity-40 hover:opacity-100 rounded-full"><MoreVertical /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className={cn("rounded-xl z-[150]", isNight ? "bg-zinc-900 border-white/10 text-white" : "bg-white border-primary/5 shadow-xl")}>
+              {isAuthor && <DropdownMenuItem onClick={() => deletePost(db, post.id)} className="text-red-500 font-bold">{isHindi ? 'डिलीट' : 'Delete'}</DropdownMenuItem>}
+              <DropdownMenuItem onClick={() => setPostStatus(db, post.id, 'flagged')} className="text-orange-500 font-bold">{isHindi ? 'रिपोर्ट' : 'Report'}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
         <p className="text-[16px] leading-relaxed whitespace-pre-wrap">{post.text}</p>
-
-        {post.photos && post.photos.length > 0 && (
+        
+        {post.photos?.length > 0 && (
           <div className={cn("grid gap-2 overflow-hidden rounded-2xl", post.photos.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
             {post.photos.map((url: string, i: number) => (
-              <div key={i} className="relative group cursor-pointer overflow-hidden" onClick={() => onPhotoClick(url)}>
-                <img src={url} className="w-full aspect-square object-cover transition-transform group-hover:scale-105" alt="Post" />
-                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 text-white"><Maximize2 className="w-6 h-6" /></div>
+              <div key={url} className="relative group cursor-pointer" onClick={() => onPhotoClick(url)}>
+                <img src={url} className="w-full aspect-square object-cover" />
+                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 text-white"><Maximize2 /></div>
               </div>
             ))}
           </div>
@@ -463,77 +319,66 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
 
         <div className="flex items-center justify-between pt-4 border-t border-white/5">
           <div className="flex items-center gap-6">
-            <button onClick={handleLike} className={cn("flex items-center gap-1.5 transition-all active:scale-125", isLiked ? "text-primary" : "opacity-40")}>
-              <ThumbsUp className={cn("w-6 h-6", isLiked && "fill-current")} />
-              {post.counts.likes > 0 && <span className="text-xs font-black">{toEnglishDigits(post.counts.likes)}</span>}
-            </button>
-            <button onClick={() => setShowComments(!showComments)} className={cn("flex items-center gap-1.5 transition-all", showComments ? "text-accent" : "opacity-40")}>
-              <MessageCircle className="w-6 h-6" />
-              {post.counts.comments > 0 && <span className="text-xs font-black">{toEnglishDigits(post.counts.comments)}</span>}
-            </button>
-            <button onClick={handleShare} className="opacity-40 hover:text-blue-500 transition-colors flex items-center gap-1.5">
-              <Share2 className="w-6 h-6" />
-              {post.counts.shares > 0 && <span className="text-xs font-black">{toEnglishDigits(post.counts.shares)}</span>}
-            </button>
+            <button onClick={() => toggleLike(db, post.id, currentUserId)} className={cn("flex items-center gap-1.5 transition-all", isLiked ? "text-primary scale-110" : "opacity-40")}><ThumbsUp className={cn("w-6 h-6", isLiked && "fill-current")} /> {toEnglishDigits(post.counts.likes)}</button>
+            <button onClick={() => setShowComments(!showComments)} className={cn("flex items-center gap-1.5 transition-all", showComments ? "text-accent" : "opacity-40")}><MessageCircle className="w-6 h-6" /> {toEnglishDigits(post.counts.comments)}</button>
+            <button onClick={handleShare} className="opacity-40 hover:text-blue-500 flex items-center gap-1.5"><Share2 className="w-6 h-6" /> {toEnglishDigits(post.counts.shares)}</button>
           </div>
-          <button onClick={() => onToggleFavorite(`post:${post.id}`)} className={cn("transition-all active:scale-125", isFavorite ? "text-accent" : "opacity-40")}>
-            <Heart className={cn("w-6 h-6", isFavorite && "fill-current")} />
-          </button>
+          <button onClick={() => onToggleFavorite(`post:${post.id}`)} className={cn("transition-all", isFavorite ? "text-accent" : "opacity-40")}><Heart className={cn("w-6 h-6", isFavorite && "fill-current")} /></button>
         </div>
 
         {showComments && (
-          <div className="space-y-4 pt-4 mt-4 border-t border-white/5 animate-in slide-in-from-top-2 duration-300">
-            <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-              {comments.map(c => (
-                <div key={c.id} className={cn("p-3 rounded-2xl group/comment", c.isVaidyaJi ? "bg-accent/10 border border-accent/20" : "bg-primary/5")}>
-                  <div className="flex items-center justify-between mb-1">
-                    <div className="flex items-center gap-2">
-                      {c.isVaidyaJi && <div className="bg-accent p-0.5 rounded-full"><Sparkles className="w-2.5 h-2.5 text-white" /></div>}
-                      <span className={cn("text-[11px] font-black uppercase tracking-widest", c.isVaidyaJi ? "text-accent" : "opacity-40")}>{c.authorName}</span>
-                      {c.edited && <span className="text-[9px] opacity-30 italic">Edited</span>}
-                    </div>
-                    {c.authorId === currentUserId && (
-                      <div className="flex gap-2 opacity-0 group-hover/comment:opacity-100 transition-opacity">
-                        <button onClick={() => { setEditingComment(c); setCommentText(c.text); }} className="text-accent p-1"><Pencil className="w-3 h-3" /></button>
-                        <button onClick={() => deleteComment(db, post.id, c.id)} className="text-destructive p-1"><Trash2 className="w-3 h-3" /></button>
+          <div className="space-y-4 pt-4 border-t border-white/5 animate-in slide-in-from-top-2">
+            <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
+              {mainComments.map(c => (
+                <div key={c.id} className="space-y-2">
+                  <div className={cn("p-3 rounded-2xl", c.isPinned ? "border-2 border-accent/30 bg-accent/5" : "bg-primary/5")}>
+                    <div className="flex items-center justify-between mb-1">
+                      <div className="flex items-center gap-2">
+                        {c.isPinned && <Pin className="w-3 h-3 text-accent fill-current" />}
+                        <span className={cn("text-[11px] font-black uppercase", c.isVaidyaJi ? "text-accent" : "opacity-40")}>{c.authorName}</span>
                       </div>
-                    )}
-                  </div>
-                  {editingComment?.id === c.id ? (
-                    <div className="flex gap-2">
-                      <Input value={commentText} onChange={e => setCommentText(e.target.value)} className="h-8 text-sm" />
-                      <Button size="sm" onClick={handleAddComment} className="h-8 bg-accent text-white"><Send className="w-3 h-3" /></Button>
-                      <Button size="sm" variant="ghost" onClick={() => setEditingComment(null)} className="h-8"><X className="w-3 h-3" /></Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-6 w-6 rounded-full opacity-20"><MoreVertical className="w-3 h-3"/></Button></DropdownMenuTrigger>
+                        <DropdownMenuContent className="rounded-xl font-bold">
+                          {isAuthor && <DropdownMenuItem onClick={() => togglePinComment(db, post.id, c.id, post.pinnedCommentId)}>{c.isPinned ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
+                          {(isAuthor || c.authorId === currentUserId) && <DropdownMenuItem onClick={() => deleteComment(db, post.id, c.id)} className="text-red-500">Delete</DropdownMenuItem>}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
-                  ) : (
                     <p className="text-sm font-medium">{c.text}</p>
-                  )}
+                    <button onClick={() => setReplyTo(c)} className="text-[10px] font-black uppercase text-accent mt-2">Reply</button>
+                  </div>
+
+                  {/* Nested Replies */}
+                  <div className="ml-8 space-y-2">
+                    {getReplies(c.id).map(r => (
+                      <div key={r.id} className="p-3 rounded-2xl bg-primary/5 border-l-2 border-primary/10">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[11px] font-black uppercase opacity-40">{r.authorName}</span>
+                        </div>
+                        <p className="text-sm">{r.text}</p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
-            <div className="flex gap-2 pt-2">
-              <Input 
-                placeholder={isHindi ? "कमेंट लिखें..." : "Add a comment..."} 
-                className="h-10 rounded-xl bg-white/5 border-white/10" 
-                value={commentText}
-                onChange={e => setCommentText(e.target.value)}
-              />
-              <Button onClick={handleAddComment} className="bg-accent h-10 w-10 p-0 rounded-xl shrink-0"><Send className="w-4 h-4" /></Button>
+
+            <div className="pt-2">
+              {replyTo && (
+                <div className="flex items-center justify-between px-3 py-1 bg-accent/10 rounded-t-xl border-x border-t border-accent/20">
+                  <span className="text-[10px] font-bold text-accent">Replying to {replyTo.authorName}</span>
+                  <button onClick={() => setReplyTo(null)}><X className="w-3 h-3" /></button>
+                </div>
+              )}
+              <div className="flex gap-2">
+                <Input placeholder={isHindi ? "कमेंट लिखें..." : "Add a comment..."} className={cn("h-10 rounded-xl", replyTo && "rounded-t-none")} value={commentText} onChange={e => setCommentText(e.target.value)} />
+                <Button onClick={handleAddComment} className="bg-accent h-10 w-10 p-0 rounded-xl"><Send className="w-4 h-4" /></Button>
+              </div>
             </div>
           </div>
         )}
       </div>
-
-      <Dialog open={!!editingPost} onOpenChange={() => setEditingPost(null)}>
-        <DialogContent className={cn("max-w-md rounded-3xl", isNight ? "bg-zinc-900 text-white" : "bg-white")}>
-          <DialogHeader><DialogTitle>{isHindi ? 'पोस्ट एडिट करें' : 'Edit Post'}</DialogTitle></DialogHeader>
-          <DialogDescription className="sr-only">Edit your post text and photos.</DialogDescription>
-          <form onSubmit={handleUpdatePost} className="space-y-4">
-            <Textarea value={editingPost?.text} onChange={e => setEditingPost({...editingPost, text: e.target.value})} className="min-h-[120px]" />
-            <Button type="submit" className="w-full bg-accent text-white">{isHindi ? 'बदलाव सेव करें' : 'Save Changes'}</Button>
-          </form>
-        </DialogContent>
-      </Dialog>
     </Card>
   );
 };

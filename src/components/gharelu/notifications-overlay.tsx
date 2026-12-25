@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
-import { Bell, ChevronRight, Sparkles, MessageCircleOff, X, MessageCircle } from 'lucide-react';
+import { Bell, ChevronRight, Sparkles, MessageCircleOff, X, MessageCircle, Heart, Share2 } from 'lucide-react';
 import { Remedy } from '@/lib/remedy-data';
 import { Language, Theme } from '@/app/page';
 import { cn, toEnglishDigits } from '@/lib/utils';
@@ -19,7 +19,9 @@ interface NotificationsOverlayProps {
   onMarkAsRead: (id: string) => void;
   onSelectRemedy: (remedyId: string, categoryId: string) => void;
   privateAnswers: any[];
+  socialNotifications?: any[];
   db: any;
+  onSelectPost?: (postId: string) => void;
 }
 
 export const NotificationsOverlay = ({ 
@@ -31,7 +33,9 @@ export const NotificationsOverlay = ({
   onMarkAsRead,
   onSelectRemedy,
   privateAnswers = [],
-  db
+  socialNotifications = [],
+  db,
+  onSelectPost
 }: NotificationsOverlayProps) => {
   const isNight = theme === 'night';
   const isHindi = lang === 'hi';
@@ -49,6 +53,13 @@ export const NotificationsOverlay = ({
     onSelectRemedy(item.remedyId, 'live');
   };
 
+  const handleSocialClick = async (item: any) => {
+    if (db) {
+      await updateDoc(doc(db, 'comments', item.id), { isRead: true });
+    }
+    if (onSelectPost) onSelectPost(item.postId);
+  };
+
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent 
@@ -57,9 +68,7 @@ export const NotificationsOverlay = ({
           isNight ? "bg-[#0a110d] text-white" : "bg-[#FDFBF7] text-foreground"
         )}
       >
-        <DialogDescription className="sr-only">
-          Stay updated with latest home remedies and replies from Vaidya Ji.
-        </DialogDescription>
+        <DialogDescription className="sr-only">Stay updated with latest home remedies and social interactions.</DialogDescription>
         <div className={cn("shrink-0 p-6 pt-10 relative", isNight ? "bg-black/60 border-b border-white/10" : "bg-[#14532D] border-b border-white/10")}>
           <div className="absolute top-4 right-6">
             <DialogClose asChild>
@@ -74,17 +83,15 @@ export const NotificationsOverlay = ({
 
         <ScrollArea className="flex-1 w-full bg-transparent">
           <div className="p-4 w-full max-w-2xl mx-auto space-y-8">
-            {/* Private Answers Section */}
+            {/* 1. Vaidya Ji Replies */}
             {privateAnswers.length > 0 && (
               <div className="space-y-4 animate-in fade-in slide-in-from-top-4 duration-500">
                 <div className="flex items-center gap-2 px-2 py-1">
                   <MessageCircle className="w-4 h-4 text-accent" />
-                  <span className="text-[11px] font-black uppercase tracking-[0.2em] text-accent">
-                    {isHindi ? 'वैद्य जी के जवाब' : 'Vaidya Ji Replies'}
-                  </span>
+                  <span className="text-[11px] font-black uppercase tracking-[0.2em] text-accent">{isHindi ? 'वैद्य जी के जवाब' : 'Vaidya Ji Replies'}</span>
                 </div>
                 {privateAnswers.map((item) => (
-                  <button key={item.id} onClick={() => handlePrivateClick(item)} className={cn("w-full p-5 rounded-2xl border-2 border-accent/40 bg-accent/5 flex items-center gap-4 text-left shadow-lg")}>
+                  <button key={item.id} onClick={() => handlePrivateClick(item)} className="w-full p-5 rounded-2xl border-2 border-accent/40 bg-accent/5 flex items-center gap-4 text-left shadow-lg">
                     <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center text-white shrink-0"><Sparkles className="w-5 h-5" /></div>
                     <div className="flex-1">
                       <p className="text-xs font-black text-accent uppercase mb-1">{item.remedyName?.hi}</p>
@@ -96,7 +103,27 @@ export const NotificationsOverlay = ({
               </div>
             )}
 
-            {/* Remedies Section */}
+            {/* 2. Social Replies */}
+            {socialNotifications.length > 0 && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 px-2 py-1">
+                  <Share2 className="w-4 h-4 text-emerald-500" />
+                  <span className="text-[11px] font-black uppercase tracking-[0.2em] text-emerald-500">{isHindi ? 'सोशल अपडेट्स' : 'Social Updates'}</span>
+                </div>
+                {socialNotifications.map((item) => (
+                  <button key={item.id} onClick={() => handleSocialClick(item)} className={cn("w-full p-5 rounded-2xl border flex items-center gap-4 text-left transition-all", isNight ? "bg-white/5 border-white/5" : "bg-white border-primary/5")}>
+                    <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0"><MessageCircle className="w-5 h-5" /></div>
+                    <div className="flex-1">
+                      <p className="text-xs font-bold opacity-60 mb-1">{item.authorName} {isHindi ? 'ने आपके कमेंट पर रिप्लाई किया' : 'replied to your comment'}</p>
+                      <p className="font-bold text-sm line-clamp-1 italic">"{item.text}"</p>
+                    </div>
+                    <ChevronRight className="w-5 h-5 opacity-30" />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* 3. New Remedies */}
             {unreadRemedies.length > 0 ? (
               <div className="space-y-4 pb-12">
                 <div className="flex items-center gap-2 px-2 py-1">
@@ -113,11 +140,10 @@ export const NotificationsOverlay = ({
                   ))}
                 </div>
               </div>
-            ) : privateAnswers.length === 0 && (
+            ) : privateAnswers.length === 0 && socialNotifications.length === 0 && (
               <div className="flex flex-col items-center justify-center py-24 opacity-40 text-center space-y-4">
                 <MessageCircleOff className="w-20 h-20" />
                 <p className="font-black text-xl">{isHindi ? 'कोई नया अपडेट नहीं है' : 'No new updates'}</p>
-                <p className="text-xs">{isHindi ? 'हम जल्द ही नए नुस्खे जोड़ेंगे' : 'We will add new remedies soon'}</p>
               </div>
             )}
           </div>

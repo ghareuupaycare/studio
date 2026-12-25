@@ -3,7 +3,7 @@
 import { 
   collection, addDoc, updateDoc, doc, deleteDoc, 
   query, where, orderBy, onSnapshot, serverTimestamp, 
-  increment, getDoc, setDoc 
+  increment, getDoc, setDoc, writeBatch
 } from 'firebase/firestore';
 
 export interface Post {
@@ -12,12 +12,13 @@ export interface Post {
   photos: string[];
   authorId: string;
   authorName: string;
-  status: 'pending' | 'approved' | 'flagged';
+  status: 'pending' | 'approved' | 'flagged' | 'hidden';
   counts: {
     likes: number;
     comments: number;
     shares: number;
   };
+  pinnedCommentId?: string | null;
   timestamp: any;
   edited?: boolean;
 }
@@ -25,10 +26,14 @@ export interface Post {
 export interface Comment {
   id: string;
   postId: string;
+  parentId?: string | null; // For nested replies
   authorId: string;
   authorName: string;
   text: string;
   isVaidyaJi: boolean;
+  isPinned?: boolean;
+  status: 'visible' | 'hidden';
+  replyToUserId?: string; // For notifications
   timestamp: any;
   edited?: boolean;
 }
@@ -59,7 +64,6 @@ export async function compressImage(file: File): Promise<string> {
         const ctx = canvas.getContext('2d');
         ctx?.drawImage(img, 0, 0, width, height);
 
-        // Quality 0.6 usually results in ~100-150KB for a standard photo
         const compressedBase64 = canvas.toDataURL('image/jpeg', 0.6);
         resolve(compressedBase64);
       };
@@ -72,14 +76,14 @@ export async function compressImage(file: File): Promise<string> {
 /**
  * Create a new post
  */
-export async function createPost(db: any, author: any, text: string, photos: string[]) {
+export async function createPost(db: any, author: any, text: string, photos: string[], isAdmin: boolean = false) {
   if (!db || !author) return;
   return addDoc(collection(db, 'posts'), {
     text,
     photos,
     authorId: author.uniqueId,
-    authorName: author.displayName,
-    status: 'pending',
+    authorName: isAdmin ? "वैद्य जी" : author.displayName,
+    status: isAdmin ? 'approved' : 'pending',
     counts: { likes: 0, comments: 0, shares: 0 },
     timestamp: serverTimestamp()
   });
@@ -99,6 +103,14 @@ export async function updatePost(db: any, postId: string, text: string, photos: 
 }
 
 /**
+ * Change post status (Hide/Approve/Flag)
+ */
+export async function setPostStatus(db: any, postId: string, status: 'approved' | 'flagged' | 'hidden') {
+  if (!db) return;
+  return updateDoc(doc(db, 'posts', postId), { status });
+}
+
+/**
  * Delete a post
  */
 export async function deletePost(db: any, postId: string) {
@@ -107,19 +119,36 @@ export async function deletePost(db: any, postId: string) {
 }
 
 /**
- * Add a comment
+ * Add a comment or reply
  */
-export async function addComment(db: any, postId: string, author: any, text: string, isVaidyaJi: boolean = false) {
+export async function addComment(
+  db: any, 
+  postId: string, 
+  author: any, 
+  text: string, 
+  isVaidyaJi: boolean = false,
+  parentId: string | null = null,
+  replyToUserId?: string
+) {
   if (!db || !author) return;
   
-  await addDoc(collection(db, 'comments'), {
+  const commentData: any = {
     postId,
+    parentId,
     authorId: author.uniqueId,
-    authorName: isVaidyaJi ? "Vaidya Ji" : author.displayName,
+    authorName: isVaidyaJi ? "वैद्य जी" : author.displayName,
     text,
     isVaidyaJi,
+    status: 'visible',
     timestamp: serverTimestamp()
-  });
+  };
+
+  if (replyToUserId && replyToUserId !== author.uniqueId) {
+    commentData.replyToUserId = replyToUserId;
+    commentData.isRead = false;
+  }
+  
+  await addDoc(collection(db, 'comments'), commentData);
 
   return updateDoc(doc(db, 'posts', postId), {
     'counts.comments': increment(1)
@@ -127,15 +156,34 @@ export async function addComment(db: any, postId: string, author: any, text: str
 }
 
 /**
- * Update a comment
+ * Toggle Pin for a comment. Only one can be pinned per post.
  */
-export async function updateComment(db: any, commentId: string, text: string) {
+export async function togglePinComment(db: any, postId: string, commentId: string, currentPinnedId?: string | null) {
   if (!db) return;
-  return updateDoc(doc(db, 'comments', commentId), {
-    text,
-    edited: true,
-    lastUpdated: serverTimestamp()
-  });
+  const batch = writeBatch(db);
+
+  // If unpinning
+  if (currentPinnedId === commentId) {
+    batch.update(doc(db, 'posts', postId), { pinnedCommentId: null });
+    batch.update(doc(db, 'comments', commentId), { isPinned: false });
+  } else {
+    // If pinning new
+    if (currentPinnedId) {
+      batch.update(doc(db, 'comments', currentPinnedId), { isPinned: false });
+    }
+    batch.update(doc(db, 'posts', postId), { pinnedCommentId: commentId });
+    batch.update(doc(db, 'comments', commentId), { isPinned: true });
+  }
+
+  return batch.commit();
+}
+
+/**
+ * Hide a comment
+ */
+export async function setCommentStatus(db: any, commentId: string, status: 'visible' | 'hidden') {
+  if (!db) return;
+  return updateDoc(doc(db, 'comments', commentId), { status });
 }
 
 /**
@@ -164,23 +212,6 @@ export async function toggleLike(db: any, postId: string, userId: string) {
   } else {
     await setDoc(likeRef, { type: 'like', userId, postId, timestamp: serverTimestamp() });
     await updateDoc(doc(db, 'posts', postId), { 'counts.likes': increment(1) });
-    return true;
-  }
-}
-
-/**
- * Toggle Favorite for a post
- */
-export async function toggleFavoritePost(db: any, postId: string, userId: string) {
-  if (!db || !userId) return;
-  const favRef = doc(db, 'post_interactions', `${userId}_fav_${postId}`);
-  const snap = await getDoc(favRef);
-
-  if (snap.exists()) {
-    await deleteDoc(favRef);
-    return false;
-  } else {
-    await setDoc(favRef, { type: 'favorite', userId, postId, timestamp: serverTimestamp() });
     return true;
   }
 }

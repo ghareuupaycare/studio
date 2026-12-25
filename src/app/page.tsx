@@ -21,9 +21,6 @@ import { getChatUserId } from '@/lib/chat-sync';
 export type Language = 'hi' | 'en';
 export type Theme = 'cream' | 'night';
 
-/**
- * Simple Error Boundary to catch render crashes and prevent white screen.
- */
 class AppErrorBoundary extends React.Component<{children: React.ReactNode}, {hasError: boolean}> {
   constructor(props: any) {
     super(props);
@@ -42,12 +39,7 @@ class AppErrorBoundary extends React.Component<{children: React.ReactNode}, {has
             <h2 className="text-2xl font-black text-primary font-headline">ऐप लोड होने में समस्या आई</h2>
             <p className="text-muted-foreground font-medium">कृपया पेज को रिफ्रेश करें या कुछ देर बाद प्रयास करें।</p>
           </div>
-          <button 
-            onClick={() => window.location.reload()} 
-            className="bg-[#14532D] text-white px-8 py-3 rounded-full font-bold shadow-lg active:scale-95 transition-all"
-          >
-            पेज रिफ्रेश करें
-          </button>
+          <button onClick={() => window.location.reload()} className="bg-[#14532D] text-white px-8 py-3 rounded-full font-bold shadow-lg">पेज रिफ्रेश करें</button>
         </div>
       );
     }
@@ -73,8 +65,8 @@ function GhareluUpayAppContent() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [readRemedyIds, setReadRemedyIds] = useState<string[]>([]);
   const [privateAnswers, setPrivateAnswers] = useState<any[]>([]);
+  const [socialNotifications, setSocialNotifications] = useState<any[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
-
   const [announcementSettings, setAnnouncementSettings] = useState<AnnouncementSettings | null>(null);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -82,250 +74,129 @@ function GhareluUpayAppContent() {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  const initialDeepLinkProcessed = useRef(false);
-
   const allRemedies = useMemo(() => [...STATIC_REMEDIES, ...liveRecipes], [liveRecipes]);
 
   useEffect(() => {
-    const handlePopState = (event: PopStateEvent) => {
-      try {
-        const state = event.state || {};
-        setSelectedCategoryId(state.categoryId || null);
-        setSelectedIllnessId(state.illnessId || null);
-        setSelectedRemedyId(state.remedyId || null);
-        setIsPostsView(state.view === 'posts');
-        setIsDetailView(!!state.remedyId);
-        setIsSearchOpen(state.overlay === 'search');
-        setIsFavoritesOpen(state.overlay === 'favorites');
-        setIsNotificationsOpen(state.overlay === 'notifications');
-        setIsSidebarOpen(state.overlay === 'sidebar');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } catch (e) {}
-    };
-    window.addEventListener('popstate', handlePopState);
-    if (isLoaded && (!window.history.state || window.history.state.categoryId === undefined)) {
-      window.history.replaceState({ categoryId: null, illnessId: null, remedyId: null, view: 'home', overlay: null }, '', '/');
-    }
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [isLoaded]);
-
-  useEffect(() => {
-    if (isLoaded && urlRemedyId && !initialDeepLinkProcessed.current) {
-      if (urlRemedyId.startsWith('post:')) {
-        setIsPostsView(true);
-        initialDeepLinkProcessed.current = true;
-      } else {
-        const remedy = allRemedies.find(r => r.id === urlRemedyId);
-        if (remedy) {
-          initialDeepLinkProcessed.current = true;
-          window.history.replaceState({ categoryId: null, illnessId: null, remedyId: null, overlay: null }, '', '/');
-          window.history.pushState({ categoryId: remedy.categoryId, illnessId: null, remedyId: null, overlay: null }, '', '/');
-          window.history.pushState({ categoryId: remedy.categoryId, illnessId: remedy.illnessId, remedyId: null, overlay: null }, '', '/');
-          window.history.pushState({ categoryId: remedy.categoryId, illnessId: remedy.illnessId, remedyId: remedy.id, overlay: null }, '', `?remedyId=${remedy.id}`);
-          setSelectedCategoryId(remedy.categoryId);
-          setSelectedIllnessId(remedy.illnessId);
-          setSelectedRemedyId(remedy.id);
-          setIsDetailView(true);
-        }
-      }
-    }
-  }, [urlRemedyId, allRemedies, isLoaded]);
-
-  useEffect(() => {
     if (!db) return;
-    
+    const myId = getChatUserId();
+
+    // Remedies Listener
     const unsubRecipes = onSnapshot(query(collection(db, 'recipes'), orderBy('timestamp', 'desc')), (snapshot) => {
-      setLiveRecipes(snapshot.docs.map(doc => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          serialNumber: "Live",
-          name: data.remedyTitle,
-          diseaseName: data.diseaseName,
-          illnessId: data.diseaseName?.en?.toLowerCase().replace(/\s+/g, '_') || 'live',
-          categoryId: data.mainCategory?.en?.toLowerCase().replace(/\s+/g, '_') || 'live',
-          mainCategory: data.mainCategory,
-          introduction: data.introduction,
-          doses: data.doses || [],
-          ingredients: data.ingredients,
-          preparation: data.preparation,
-          usage: data.usage,
-          dietEat: data.dietEat,
-          dietAvoid: data.dietAvoid,
-          routine: data.routine,
-          safetyAdvice: data.safetyAdvice,
-          disclaimer: { hi: "", en: "" },
-          keywords: data.keywords || [],
-          timestamp: data.timestamp?.toMillis() || Date.now(),
-          image: data.image
-        } as Remedy;
-      }));
+      setLiveRecipes(snapshot.docs.map(doc => ({
+        id: doc.id,
+        serialNumber: "Live",
+        name: doc.data().remedyTitle,
+        diseaseName: doc.data().diseaseName,
+        illnessId: doc.data().diseaseName?.en?.toLowerCase().replace(/\s+/g, '_') || 'live',
+        categoryId: doc.data().mainCategory?.en?.toLowerCase().replace(/\s+/g, '_') || 'live',
+        mainCategory: doc.data().mainCategory,
+        introduction: doc.data().introduction,
+        doses: doc.data().doses || [],
+        ingredients: doc.data().ingredients,
+        preparation: doc.data().preparation,
+        usage: doc.data().usage,
+        dietEat: doc.data().dietEat,
+        dietAvoid: doc.data().dietAvoid,
+        routine: doc.data().routine,
+        safetyAdvice: doc.data().safetyAdvice,
+        disclaimer: { hi: "", en: "" },
+        keywords: doc.data().keywords || [],
+        timestamp: doc.data().timestamp?.toMillis() || Date.now(),
+        image: doc.data().image
+      } as Remedy)));
     });
 
-    const unsubPosts = onSnapshot(query(
-      collection(db, 'posts'), 
-      where('status', 'in', ['approved', 'pending']), 
-      limit(100)
-    ), (snapshot) => {
+    // Posts Listener
+    const unsubPosts = onSnapshot(query(collection(db, 'posts'), where('status', 'in', ['approved', 'pending'])), (snapshot) => {
       setLivePosts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post)));
     });
 
-    // REPLIES LISTENER: Live sync for Vaidya Ji answers
-    // Simplified query to avoid composite index issues. Filtering isRead/hasAnswer on client.
-    const myChatId = getChatUserId();
-    const unsubAnswers = onSnapshot(query(
-      collection(db, 'questions'),
-      where('userId', '==', myChatId)
-    ), (snapshot) => {
-      const filtered = snapshot.docs
-        .map(doc => ({ id: doc.id, ...doc.data() }))
-        .filter((q: any) => q.hasAnswer && !q.isRead);
-      setPrivateAnswers(filtered);
+    // Vaidya Ji Replies Listener
+    const unsubAnswers = onSnapshot(query(collection(db, 'questions'), where('userId', '==', myId)), (snapshot) => {
+      setPrivateAnswers(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter((q: any) => q.hasAnswer && !q.isRead));
     });
 
-    const unsubAnnounce = listenToAnnouncement(db, setAnnouncementSettings);
-    return () => { unsubRecipes(); unsubPosts(); unsubAnswers(); unsubAnnounce(); };
+    // Social Replies Listener (Notifications for comments)
+    const unsubSocial = onSnapshot(query(collection(db, 'comments'), where('replyToUserId', '==', myId), where('status', '==', 'visible')), (snapshot) => {
+      setSocialNotifications(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter((c: any) => !c.isRead));
+    });
+
+    return () => { unsubRecipes(); unsubPosts(); unsubAnswers(); unsubSocial(); listenToAnnouncement(db, setAnnouncementSettings)(); };
   }, [db]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    
-    // SAFE STARTUP: Wrapped in try-catch to prevent fatal crash if localStorage is corrupt
     try {
-      const savedFavs = localStorage.getItem('gharelu-favorites');
-      if (savedFavs) {
-        const parsed = JSON.parse(savedFavs);
-        if (Array.isArray(parsed)) setFavorites(parsed);
-      }
-      
-      const savedReadIds = localStorage.getItem('gharelu-read-remedy-ids');
-      if (savedReadIds) {
-        const parsed = JSON.parse(savedReadIds);
-        if (Array.isArray(parsed)) setReadRemedyIds(parsed);
-      }
-    } catch (err) {
-      console.error("LocalStorage load error:", err);
-    } finally {
-      setIsLoaded(true);
-    }
+      const favs = localStorage.getItem('gharelu-favorites');
+      if (favs) setFavorites(JSON.parse(favs));
+      const reads = localStorage.getItem('gharelu-read-remedy-ids');
+      if (reads) setReadRemedyIds(JSON.parse(reads));
+    } catch (e) {} finally { setIsLoaded(true); }
   }, []);
 
   useEffect(() => { if (isLoaded) localStorage.setItem('gharelu-favorites', JSON.stringify(favorites)); }, [favorites, isLoaded]);
   useEffect(() => { if (isLoaded) localStorage.setItem('gharelu-read-remedy-ids', JSON.stringify(readRemedyIds)); }, [readRemedyIds, isLoaded]);
 
-  const latestFiveRemedies = useMemo(() => {
-    const sorted = [...allRemedies].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-    return sorted.slice(0, 5);
-  }, [allRemedies]);
-
-  const unreadRemedies = useMemo(() => {
-    return latestFiveRemedies.filter(r => !readRemedyIds.includes(r.id));
-  }, [latestFiveRemedies, readRemedyIds]);
-
-  const hasNewNotifications = unreadRemedies.length > 0 || privateAnswers.length > 0;
+  const latestRemedies = useMemo(() => [...allRemedies].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 5), [allRemedies]);
+  const unreadRemedies = useMemo(() => latestRemedies.filter(r => !readRemedyIds.includes(r.id)), [latestRemedies, readRemedyIds]);
+  const hasNotifications = unreadRemedies.length > 0 || privateAnswers.length > 0 || socialNotifications.length > 0;
 
   const handleSelectCategory = (id: string) => {
     setSelectedCategoryId(id); setIsPostsView(false); setSelectedIllnessId(null); setSelectedRemedyId(null); setIsDetailView(false);
-    window.history.pushState({ categoryId: id, illnessId: null, remedyId: null, view: 'home', overlay: null }, '', '/');
+    window.history.pushState({ categoryId: id }, '', '/');
   };
 
   const handleGoHome = () => {
     setSelectedCategoryId(null); setIsPostsView(false); setSelectedIllnessId(null); setSelectedRemedyId(null); setIsDetailView(false);
-    window.history.pushState({ categoryId: null, illnessId: null, remedyId: null, view: 'home', overlay: null }, '', '/');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.history.pushState({}, '', '/');
   };
-
-  const handleGoPosts = () => {
-    setIsPostsView(true); setSelectedCategoryId(null); setSelectedIllnessId(null); setSelectedRemedyId(null); setIsDetailView(false);
-    window.history.pushState({ categoryId: null, illnessId: null, remedyId: null, view: 'posts', overlay: null }, '', '/');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  if (!isLoaded) return <div className="min-h-screen bg-[#FDFBF7]" />;
 
   return (
     <div className={cn("min-h-screen flex flex-col transition-colors duration-500", theme === 'night' ? "bg-black text-white" : "bg-[#FDFBF7] text-foreground")}>
       <AppSplashScreen />
       <TopBar 
-        lang={lang} theme={theme} onToggleLanguage={() => setLang(prev => prev === 'hi' ? 'en' : 'hi')} onToggleTheme={() => setTheme(prev => prev === 'cream' ? 'night' : 'cream')} 
-        onSelectRemedy={(id, cat) => { setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); }} onOpenFavorites={() => setIsFavoritesOpen(true)} onOpenNotifications={() => setIsNotificationsOpen(true)}
-        onOpenSidebar={() => setIsSidebarOpen(true)} isSidebarOpen={isSidebarOpen} onSidebarOpenChange={open => setIsSidebarOpen(open)}
-        hasFavorites={favorites.length > 0} hasNotifications={hasNewNotifications} allRemedies={allRemedies}
-        onOpenSearch={() => setIsSearchOpen(true)} isSearchOpen={isSearchOpen} onCloseSearch={() => window.history.back()}
+        lang={lang} theme={theme} onToggleLanguage={() => setLang(l => l === 'hi' ? 'en' : 'hi')} onToggleTheme={() => setTheme(t => t === 'cream' ? 'night' : 'cream')}
+        onSelectRemedy={(id, cat) => { setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); }}
+        onOpenFavorites={() => setIsFavoritesOpen(true)} onOpenNotifications={() => setIsNotificationsOpen(true)}
+        hasFavorites={favorites.length > 0} hasNotifications={hasNotifications} allRemedies={allRemedies}
+        isSidebarOpen={isSidebarOpen} onSidebarOpenChange={setIsSidebarOpen} onOpenSearch={() => setIsSearchOpen(true)}
+        isSearchOpen={isSearchOpen} onCloseSearch={() => setIsSearchOpen(false)}
       />
       
-      <main className={cn("flex-1 w-full relative pt-20 pb-24", theme === 'night' ? "bg-black" : "bg-[#FDFBF7]")}>
-        <div className="w-full">
-          {isPostsView ? (
-            <div className="max-w-2xl mx-auto px-6">
-              <PostFeed 
-                lang={lang} 
-                theme={theme} 
-                favorites={favorites} 
-                onToggleFavorite={id => setFavorites(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])}
-              />
-            </div>
-          ) : selectedCategoryId ? (
-            <div className="max-w-2xl mx-auto px-6">
-              <CategoryDetailView 
-                categoryId={selectedCategoryId} lang={lang} theme={theme} onBack={() => window.history.back()} 
-                favorites={favorites} onToggleFavorite={id => setFavorites(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])} initialRemedyId={selectedRemedyId}
-                initialIllnessId={selectedIllnessId} 
-                onSelectRemedyId={id => { 
-                  setSelectedRemedyId(id); 
-                  setIsDetailView(!!id);
-                  if (id) {
-                    window.history.pushState({ categoryId: selectedCategoryId, illnessId: selectedIllnessId, remedyId: id, view: 'home', overlay: null }, '', `?remedyId=${id}`);
-                  }
-                }}
-                onSelectIllnessId={id => {
-                  setSelectedIllnessId(id);
-                  window.history.pushState({ categoryId: selectedCategoryId, illnessId: id, remedyId: null, view: 'home', overlay: null }, '', '/');
-                }}
-                allRemedies={allRemedies}
-              />
-            </div>
-          ) : (
-            <HomeView lang={lang} theme={theme} onSelectCategory={handleSelectCategory} allRemedies={allRemedies} announcementSettings={announcementSettings} />
-          )}
-        </div>
+      <main className="flex-1 w-full pt-20 pb-24">
+        {isPostsView ? (
+          <div className="max-w-2xl mx-auto px-6">
+            <PostFeed lang={lang} theme={theme} favorites={favorites} onToggleFavorite={id => setFavorites(f => f.includes(id) ? f.filter(x => x !== id) : [...f, id])} />
+          </div>
+        ) : selectedCategoryId ? (
+          <div className="max-w-2xl mx-auto px-6">
+            <CategoryDetailView 
+              categoryId={selectedCategoryId} lang={lang} theme={theme} onBack={() => handleGoHome()} 
+              favorites={favorites} onToggleFavorite={id => setFavorites(f => f.includes(id) ? f.filter(x => x !== id) : [...f, id])}
+              initialRemedyId={selectedRemedyId} initialIllnessId={selectedIllnessId}
+              onSelectRemedyId={id => { setSelectedRemedyId(id); setIsDetailView(!!id); }}
+              onSelectIllnessId={setSelectedIllnessId} allRemedies={allRemedies}
+            />
+          </div>
+        ) : (
+          <HomeView lang={lang} theme={theme} onSelectCategory={handleSelectCategory} allRemedies={allRemedies} announcementSettings={announcementSettings} />
+        )}
       </main>
 
       <FavoritesOverlay 
-        isOpen={isFavoritesOpen} 
-        onClose={() => setIsFavoritesOpen(false)} 
-        lang={lang} 
-        theme={theme} 
-        favorites={favorites} 
-        onSelectRemedy={(id, cat) => { 
-          if (id.startsWith('post:')) {
-            setIsPostsView(true);
-            setIsFavoritesOpen(false);
-          } else {
-            setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); setIsFavoritesOpen(false); 
-          }
-        }} 
-        allRemedies={allRemedies}
-        allPosts={livePosts}
-        onToggleFavorite={id => setFavorites(prev => prev.filter(x => x !== id))}
+        isOpen={isFavoritesOpen} onClose={() => setIsFavoritesOpen(false)} lang={lang} theme={theme} favorites={favorites}
+        onSelectRemedy={(id, cat) => { if (id.startsWith('post:')) { setIsPostsView(true); setIsFavoritesOpen(false); } else { setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); setIsFavoritesOpen(false); }}}
+        allRemedies={allRemedies} allPosts={livePosts} onToggleFavorite={id => setFavorites(f => f.filter(x => x !== id))}
       />
+
       <NotificationsOverlay 
-        isOpen={isNotificationsOpen} 
-        onClose={() => setIsNotificationsOpen(false)} 
-        lang={lang} 
-        theme={theme} 
-        unreadRemedies={unreadRemedies} 
-        onMarkAsRead={id => setReadRemedyIds(prev => [...prev, id])} 
-        onSelectRemedy={(id, cat) => { 
-          setSelectedCategoryId(cat); 
-          setSelectedRemedyId(id); 
-          setIsDetailView(true); 
-          setIsNotificationsOpen(false); 
-        }} 
-        privateAnswers={privateAnswers} 
-        db={db} 
+        isOpen={isNotificationsOpen} onClose={() => setIsNotificationsOpen(false)} lang={lang} theme={theme}
+        unreadRemedies={unreadRemedies} onMarkAsRead={id => setReadRemedyIds(p => [...p, id])}
+        onSelectRemedy={(id, cat) => { setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); setIsNotificationsOpen(false); }}
+        privateAnswers={privateAnswers} socialNotifications={socialNotifications} db={db}
+        onSelectPost={(id) => { setIsPostsView(true); setIsNotificationsOpen(false); }}
       />
-      <BottomNav lang={lang} theme={theme} currentView={isPostsView ? 'posts' : !selectedCategoryId ? 'home' : 'details'} onViewChange={v => v === 'home' ? handleGoHome() : handleGoPosts()} onOpenSearch={() => setIsSearchOpen(true)} enableScrollHide={isDetailView} />
+      <BottomNav lang={lang} theme={theme} currentView={isPostsView ? 'posts' : !selectedCategoryId ? 'home' : 'details'} onViewChange={v => v === 'home' ? handleGoHome() : setIsPostsView(true)} onOpenSearch={() => setIsSearchOpen(true)} />
     </div>
   );
 }
@@ -333,9 +204,7 @@ function GhareluUpayAppContent() {
 export default function GhareluUpayApp() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[#FDFBF7]" />}>
-      <AppErrorBoundary>
-        <GhareluUpayAppContent />
-      </AppErrorBoundary>
+      <AppErrorBoundary><GhareluUpayAppContent /></AppErrorBoundary>
     </Suspense>
   );
 }
