@@ -171,7 +171,7 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
               <div className="flex gap-2">
                 {photos.map((p, i) => (
                   <div key={i} className="relative w-20 h-20 rounded-xl overflow-hidden border-2 border-accent/20">
-                    <img src={p} className="object-cover w-full h-full" />
+                    <img src={p} className="object-cover w-full h-full" alt="Preview" />
                     <button onClick={() => setPhotos(prev => prev.filter((_, idx) => idx !== i))} className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-0.5"><X className="w-3 h-3" /></button>
                   </div>
                 ))}
@@ -222,7 +222,7 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
             <Button variant="ghost" size="icon" onClick={() => setSelectedPhoto(null)} className="bg-white/10 rounded-full"><X /></Button>
           </div>
           <div className="w-full h-full flex items-center justify-center overflow-auto p-4">
-            {selectedPhoto && <img src={selectedPhoto} className="max-w-full max-h-full transition-transform" style={{ transform: `scale(${zoomScale})` }} />}
+            {selectedPhoto && <img src={selectedPhoto} className="max-w-full max-h-full transition-transform" style={{ transform: `scale(${zoomScale})` }} alt="Full view" />}
           </div>
         </DialogContent>
       </Dialog>
@@ -280,7 +280,6 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
     }
   };
 
-  // Grouping nested comments
   const mainComments = comments.filter(c => !c.parentId);
   const getReplies = (parentId: string) => comments.filter(c => c.parentId === parentId);
 
@@ -289,7 +288,7 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
       <div className="p-6 space-y-4">
         <div className="flex justify-between items-start">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">{post.authorName[0]}</div>
+            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">{post.authorName ? post.authorName[0] : 'U'}</div>
             <div>
               <h4 className="font-bold text-[15px]">{post.authorName}</h4>
               <p className="text-[10px] opacity-40 uppercase font-black">{post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleDateString() : ''}</p>
@@ -308,9 +307,9 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
         
         {post.photos?.length > 0 && (
           <div className={cn("grid gap-2 overflow-hidden rounded-2xl", post.photos.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
-            {post.photos.map((url: string, i: number) => (
+            {post.photos.map((url: string) => (
               <div key={url} className="relative group cursor-pointer" onClick={() => onPhotoClick(url)}>
-                <img src={url} className="w-full aspect-square object-cover" />
+                <img src={url} className="w-full aspect-square object-cover" alt="Post content" />
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 text-white"><Maximize2 /></div>
               </div>
             ))}
@@ -349,7 +348,6 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
                     <button onClick={() => setReplyTo(c)} className="text-[10px] font-black uppercase text-accent mt-2">Reply</button>
                   </div>
 
-                  {/* Nested Replies */}
                   <div className="ml-8 space-y-2">
                     {getReplies(c.id).map(r => (
                       <div key={r.id} className="p-3 rounded-2xl bg-primary/5 border-l-2 border-primary/10">
