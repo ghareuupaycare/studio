@@ -2,15 +2,33 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Plus, Image as ImageIcon, Send, Heart, MessageCircle, Share2, 
-  Trash2, Edit3, X, Paperclip, MoreVertical, Sparkles, Loader2, Info, ThumbsUp, Pencil,
-  ZoomIn, ZoomOut, Maximize2, AlertTriangle, Pin, EyeOff
+  Plus, 
+  Image as ImageIcon, 
+  Send, 
+  Heart, 
+  MessageCircle, 
+  Share2, 
+  Trash2, 
+  Edit3, 
+  X, 
+  Paperclip, 
+  MoreVertical, 
+  Sparkles, 
+  Loader2, 
+  Info, 
+  ThumbsUp, 
+  Pencil,
+  ZoomIn, 
+  ZoomOut, 
+  Maximize2, 
+  AlertTriangle, 
+  Pin, 
+  EyeOff 
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Card } from '@/components/ui/card';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { 
   DropdownMenu,
   DropdownMenuContent,
@@ -22,14 +40,21 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
 } from "@/components/ui/dialog";
 import { useFirestore } from '@/firebase';
-import { collection, query, where, orderBy, onSnapshot, limit, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, limit, doc } from 'firebase/firestore';
 import { 
-  Post, Comment, createPost, compressImage, toggleLike, 
-  addComment, deletePost, updatePost, setPostStatus,
-  deleteComment, setCommentStatus, togglePinComment, incrementShareCount
+  Post, 
+  Comment, 
+  createPost, 
+  compressImage, 
+  toggleLike, 
+  addComment, 
+  deletePost, 
+  setPostStatus,
+  deleteComment, 
+  togglePinComment, 
+  incrementShareCount 
 } from '@/lib/post-manager';
 import { getStoredUser } from '@/lib/user-auth';
 import { Language, Theme } from '@/app/page';
@@ -215,7 +240,6 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
 
       <Dialog open={!!selectedPhoto} onOpenChange={() => setSelectedPhoto(null)}>
         <DialogContent className="max-w-none w-full h-full p-0 bg-black/95 border-none flex flex-col items-center justify-center z-[300] text-white">
-          <DialogTitle className="sr-only">Photo Viewer</DialogTitle>
           <div className="absolute top-4 right-4 flex gap-2 z-50">
             <Button variant="ghost" size="icon" onClick={() => setZoomScale(s => Math.min(s + 0.5, 3))} className="bg-white/10 rounded-full"><ZoomIn /></Button>
             <Button variant="ghost" size="icon" onClick={() => setZoomScale(s => Math.max(s - 0.5, 0.5))} className="bg-white/10 rounded-full"><ZoomOut /></Button>
