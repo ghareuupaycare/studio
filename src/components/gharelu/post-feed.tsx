@@ -367,9 +367,16 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
               {post.authorName ? post.authorName[0] : 'U'}
             </div>
             <div>
-              <h4 className={cn("font-bold text-[15px]", isVaidya && "text-accent")}>
-                {post.authorName}
-              </h4>
+              <div className="flex items-center gap-2">
+                <h4 className={cn("font-bold text-[15px]", isVaidya && "text-accent")}>
+                  {post.authorName}
+                </h4>
+                {post.status === 'pending' && (
+                  <span className="px-2 py-0.5 rounded-full bg-orange-100 text-orange-600 text-[9px] font-black uppercase tracking-widest border border-orange-200">
+                    {isHindi ? 'पेंडिंग' : 'Pending'}
+                  </span>
+                )}
+              </div>
               <p className="text-[10px] opacity-40 uppercase font-black">{post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleDateString() : ''}</p>
             </div>
           </div>
