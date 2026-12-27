@@ -53,7 +53,8 @@ import {
   setPostStatus,
   deleteComment, 
   togglePinComment, 
-  incrementShareCount 
+  incrementShareCount,
+  updatePost
 } from '@/lib/post-manager';
 import { getStoredUser } from '@/lib/user-auth';
 import { Language, Theme } from '@/app/page';
@@ -107,6 +108,7 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
   const [isPromptOpen, setIsPromptOpen] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
   const [zoomScale, setZoomScale] = useState(1);
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
 
   const postRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -163,6 +165,19 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
     setPhotos(prev => [...prev, ...compressed]);
   };
 
+  const handleEdit = (post: Post) => {
+    setEditingPostId(post.id);
+    setText(post.text);
+    setPhotos(post.photos || []);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const cancelEdit = () => {
+    setEditingPostId(null);
+    setText('');
+    setPhotos([]);
+  };
+
   const handleSubmit = async () => {
     if (!text.trim() || !db) return;
     setIsSubmitting(true);
@@ -170,19 +185,25 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
     const finalAuthor = user || { uniqueId: getChatUserId(), displayName: guestLabel };
 
     try {
-      await createPost(db, finalAuthor, text, photos);
+      if (editingPostId) {
+        await updatePost(db, editingPostId, text, photos);
+        setEditingPostId(null);
+        toast({ title: isHindi ? "पोस्ट अपडेट हो गई!" : "Post Updated!" });
+      } else {
+        await createPost(db, finalAuthor, text, photos);
+        toast({ 
+          title: isHindi ? "पोस्ट भेज दी गई!" : "Post Submitted!", 
+          description: isHindi ? "अनुमोदन के बाद यह सार्वजनिक होगी।" : "It will be public after approval." 
+        });
+
+        const hasSeenPrompt = localStorage.getItem('gharelu_registration_prompt_shown');
+        if (!user && !hasSeenPrompt) {
+          setIsPromptOpen(true);
+          localStorage.setItem('gharelu_registration_prompt_shown', 'true');
+        }
+      }
       setText('');
       setPhotos([]);
-      toast({ 
-        title: isHindi ? "पोस्ट भेज दी गई!" : "Post Submitted!", 
-        description: isHindi ? "अनुमोदन के बाद यह सार्वजनिक होगी।" : "It will be public after approval." 
-      });
-
-      const hasSeenPrompt = localStorage.getItem('gharelu_registration_prompt_shown');
-      if (!user && !hasSeenPrompt) {
-        setIsPromptOpen(true);
-        localStorage.setItem('gharelu_registration_prompt_shown', 'true');
-      }
     } catch (e) {
       toast({ variant: "destructive", title: "Error" });
     } finally {
@@ -191,13 +212,21 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
   };
 
   const cardClass = cn(
-    "rounded-[2rem] border-2 shadow-sm mb-4 transition-all",
+    "rounded-[2.5rem] border-2 shadow-sm mb-4 transition-all",
     isNight ? "bg-zinc-950 border-white/5 text-white" : "bg-white border-primary/5"
   );
 
   return (
     <div className="space-y-6 max-w-xl mx-auto pb-20 animate-in fade-in duration-500">
       <Card className={cn(cardClass, "p-5 border-accent/20")}>
+        {editingPostId && (
+          <div className="flex items-center justify-between mb-3 px-1">
+            <span className="text-[10px] font-black uppercase tracking-widest text-accent flex items-center gap-1.5">
+              <Pencil className="w-3 h-3" /> {isHindi ? 'पोस्ट एडिट कर रहे हैं' : 'Editing Post'}
+            </span>
+            <Button variant="ghost" size="sm" onClick={cancelEdit} className="h-6 text-[10px] font-black uppercase text-red-500 hover:bg-red-50">{isHindi ? 'रद्द करें' : 'Cancel'}</Button>
+          </div>
+        )}
         <div className="flex gap-3 items-start">
           <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center text-white shrink-0 font-bold">
             {user?.displayName?.[0] || 'G'}
@@ -225,7 +254,7 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
                 <Paperclip className="w-5 h-5" />
               </label>
               <Button onClick={handleSubmit} disabled={isSubmitting || !text.trim()} className="bg-accent hover:bg-accent/90 text-white rounded-full px-6 h-9 font-black uppercase text-[11px] tracking-widest shadow-lg active:scale-95 transition-all">
-                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : (isHindi ? 'पोस्ट करें' : 'Post')}
+                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : (editingPostId ? (isHindi ? 'अपडेट करें' : 'Update') : (isHindi ? 'पोस्ट करें' : 'Post'))}
               </Button>
             </div>
           </div>
@@ -248,6 +277,7 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
               favorites={favorites} 
               onToggleFavorite={onToggleFavorite}
               onPhotoClick={url => { setSelectedPhoto(url); setZoomScale(1); }}
+              onEdit={handleEdit}
             />
           </div>
         ))}
@@ -271,7 +301,7 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
   );
 };
 
-const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, onPhotoClick }: any) => {
+const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, onPhotoClick, onEdit }: any) => {
   const isNight = theme === 'night';
   const isHindi = lang === 'hi';
   const { toast } = useToast();
@@ -346,8 +376,21 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="opacity-40 hover:opacity-100 rounded-full"><MoreVertical /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className={cn("rounded-xl z-[150]", isNight ? "bg-zinc-900 border-white/10 text-white" : "bg-white border-primary/5 shadow-xl")}>
-              {isAuthor && <DropdownMenuItem onClick={() => deletePost(db, post.id)} className="text-red-500 font-bold">{isHindi ? 'डिलीट' : 'Delete'}</DropdownMenuItem>}
-              <DropdownMenuItem onClick={() => setPostStatus(db, post.id, 'flagged')} className="text-orange-500 font-bold">{isHindi ? 'रिपोर्ट' : 'Report'}</DropdownMenuItem>
+              {isAuthor && (
+                <>
+                  <DropdownMenuItem onClick={() => onEdit(post)} className="font-bold">
+                    {isHindi ? 'एडिट' : 'Edit'}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => deletePost(db, post.id)} className="text-red-500 font-bold">
+                    {isHindi ? 'डिलीट' : 'Delete'}
+                  </DropdownMenuItem>
+                </>
+              )}
+              {!isAuthor && (
+                <DropdownMenuItem onClick={() => setPostStatus(db, post.id, 'flagged')} className="text-orange-500 font-bold">
+                  {isHindi ? 'रिपोर्ट' : 'Report'}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
