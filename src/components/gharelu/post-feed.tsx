@@ -119,13 +119,13 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
 
     const q = query(
       collection(db, 'posts'),
-      where('status', 'in', ['approved', 'pending']),
+      where('status', 'in', ['approved', 'pending', 'flagged']),
       limit(100)
     );
 
     const unsubscribe = onSnapshot(q, (snap) => {
       const fetchedPosts = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post))
-        .filter(post => post.status === 'approved' || post.authorId === myId)
+        .filter(post => post.status === 'approved' || post.status === 'flagged' || post.authorId === myId)
         .sort((a, b) => {
           const timeA = a.timestamp?.toMillis() || 0;
           const timeB = b.timestamp?.toMillis() || 0;
@@ -283,6 +283,7 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
   const currentUserId = user?.uniqueId || getChatUserId();
   const isAuthor = post.authorId === currentUserId;
   const isFavorite = favorites.includes(`post:${post.id}`);
+  const isVaidya = post.authorId === 'admin_vaidya' || post.authorName === 'वैद्य जी';
 
   useEffect(() => {
     if (db) {
@@ -329,9 +330,16 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
       <div className="p-6 space-y-4">
         <div className="flex justify-between items-start">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">{post.authorName ? post.authorName[0] : 'U'}</div>
+            <div className={cn(
+              "w-10 h-10 rounded-full flex items-center justify-center text-white font-bold",
+              isVaidya ? "bg-accent shadow-lg" : "bg-primary/10 text-primary"
+            )}>
+              {post.authorName ? post.authorName[0] : 'U'}
+            </div>
             <div>
-              <h4 className="font-bold text-[15px]">{post.authorName}</h4>
+              <h4 className={cn("font-bold text-[15px]", isVaidya && "text-accent")}>
+                {post.authorName}
+              </h4>
               <p className="text-[10px] opacity-40 uppercase font-black">{post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleDateString() : ''}</p>
             </div>
           </div>
@@ -363,7 +371,9 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
             <button onClick={() => setShowComments(!showComments)} className={cn("flex items-center gap-1.5 transition-all", showComments ? "text-accent" : "opacity-40")}><MessageCircle className="w-6 h-6" /> {toEnglishDigits(post.counts.comments)}</button>
             <button onClick={handleShare} className="opacity-40 hover:text-blue-500 flex items-center gap-1.5"><Share2 className="w-6 h-6" /> {toEnglishDigits(post.counts.shares)}</button>
           </div>
-          <button onClick={() => onToggleFavorite(`post:${post.id}`)} className={cn("transition-all", isFavorite ? "text-accent" : "opacity-40")}><Heart className={cn("w-6 h-6", isFavorite && "fill-current")} /></button>
+          <button onClick={() => onToggleFavorite(`post:${post.id}`)} className={cn("transition-all", isFavorite ? "text-accent" : "opacity-40")}>
+            <Heart className={cn("w-6 h-6", isFavorite && "fill-current")} />
+          </button>
         </div>
 
         {showComments && (
