@@ -107,7 +107,7 @@ function GhareluUpayAppContent() {
     });
 
     // Posts Listener
-    const unsubPosts = onSnapshot(query(collection(db, 'posts'), where('status', 'in', ['approved', 'pending'])), (snapshot) => {
+    const unsubPosts = onSnapshot(query(collection(db, 'posts'), where('status', 'in', ['approved', 'pending', 'flagged'])), (snapshot) => {
       setLivePosts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Post)));
     });
 
@@ -161,6 +161,7 @@ function GhareluUpayAppContent() {
         hasFavorites={favorites.length > 0} hasNotifications={hasNotifications} allRemedies={allRemedies}
         isSidebarOpen={isSidebarOpen} onSidebarOpenChange={setIsSidebarOpen} onOpenSearch={() => setIsSearchOpen(true)}
         isSearchOpen={isSearchOpen} onCloseSearch={() => setIsSearchOpen(false)}
+        onOpenSidebar={() => setIsSidebarOpen(true)}
       />
       
       <main className="flex-1 w-full pt-20 pb-24">

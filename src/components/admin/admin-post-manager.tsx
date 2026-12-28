@@ -25,6 +25,26 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+// Local TrashIcon component to avoid module factory errors in HMR
+const TrashIcon = ({ className }: { className?: string }) => (
+  <svg 
+    viewBox="0 0 24 24" 
+    width="24" 
+    height="24" 
+    stroke="currentColor" 
+    strokeWidth="2" 
+    fill="none" 
+    strokeLinecap="round" 
+    strokeLinejoin="round" 
+    className={className}
+  >
+    <polyline points="3 6 5 6 21 6"></polyline>
+    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+    <line x1="10" y1="11" x2="10" y2="17"></line>
+    <line x1="14" y1="11" x2="14" y2="17"></line>
+  </svg>
+);
+
 interface AdminPostManagerProps {
   db: any;
   isNight?: boolean;
@@ -36,6 +56,7 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
   const [posts, setPosts] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [pendingCount, setPendingCount] = useState(0);
+  const [flaggedCount, setFlaggedCount] = useState(0);
   
   // Compose As Vaidya Ji State
   const [isComposing, setIsComposing] = useState(false);
@@ -48,6 +69,13 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
     if (!db) return;
     const q = query(collection(db, 'posts'), where('status', '==', 'pending'));
     return onSnapshot(q, (snap) => setPendingCount(snap.size));
+  }, [db]);
+
+  // Global flagged count for red dot
+  useEffect(() => {
+    if (!db) return;
+    const q = query(collection(db, 'posts'), where('status', '==', 'flagged'));
+    return onSnapshot(q, (snap) => setFlaggedCount(snap.size));
   }, [db]);
 
   useEffect(() => {
@@ -138,28 +166,31 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
       <Card className={cardClass}>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
           <div className="flex flex-wrap gap-2">
-            {(['pending', 'approved', 'flagged', 'hidden', 'vaidya'] as const).map(t => (
-              <div key={t} className="relative">
-                {t === 'pending' && pendingCount > 0 && (
-                  <span className="absolute -top-1 -right-1 flex h-3 w-3 z-10">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500 border border-white"></span>
-                  </span>
-                )}
-                <Button 
-                  onClick={() => setTab(t)}
-                  variant="outline"
-                  className={tabBtnClass(tab === t)}
-                >
-                  {t === 'pending' && <Clock className="w-4 h-4 mr-2 hidden sm:inline" />}
-                  {t === 'approved' && <Check className="w-4 h-4 mr-2 hidden sm:inline" />}
-                  {t === 'flagged' && <AlertTriangle className="w-4 h-4 mr-2 hidden sm:inline" />}
-                  {t === 'hidden' && <EyeOff className="w-4 h-4 mr-2 hidden sm:inline" />}
-                  {t === 'vaidya' && <Sparkles className="w-4 h-4 mr-2 hidden sm:inline" />}
-                  {t === 'vaidya' ? 'वैद्य जी पोस्ट' : t.charAt(0).toUpperCase() + t.slice(1)}
-                </Button>
-              </div>
-            ))}
+            {(['pending', 'approved', 'flagged', 'hidden', 'vaidya'] as const).map(t => {
+              const showDot = (t === 'pending' && pendingCount > 0) || (t === 'flagged' && flaggedCount > 0);
+              return (
+                <div key={t} className="relative">
+                  {showDot && (
+                    <span className="absolute -top-1 -right-1 flex h-3 w-3 z-10">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500 border border-white"></span>
+                    </span>
+                  )}
+                  <Button 
+                    onClick={() => setTab(t)}
+                    variant="outline"
+                    className={tabBtnClass(tab === t)}
+                  >
+                    {t === 'pending' && <Clock className="w-4 h-4 mr-2 hidden sm:inline" />}
+                    {t === 'approved' && <Check className="w-4 h-4 mr-2 hidden sm:inline" />}
+                    {t === 'flagged' && <AlertTriangle className="w-4 h-4 mr-2 hidden sm:inline" />}
+                    {t === 'hidden' && <EyeOff className="w-4 h-4 mr-2 hidden sm:inline" />}
+                    {t === 'vaidya' && <Sparkles className="w-4 h-4 mr-2 hidden sm:inline" />}
+                    {t === 'vaidya' ? 'वैद्य जी पोस्ट' : t.charAt(0).toUpperCase() + t.slice(1)}
+                  </Button>
+                </div>
+              );
+            })}
           </div>
 
           <Dialog open={isComposing} onOpenChange={setIsComposing}>
@@ -238,7 +269,7 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
                     <p className="text-[10px] opacity-40 uppercase font-black tracking-widest">{post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleString() : ''}</p>
                   </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap justify-end gap-2 shrink-0">
                   {tab !== 'approved' && (
                     <Button onClick={() => handleUpdateStatus(post.id, 'approved')} className="bg-emerald-600 hover:bg-emerald-700 h-9 w-9 p-0 rounded-full"><Check className="w-4 h-4" /></Button>
                   )}
@@ -248,7 +279,7 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
                   {tab !== 'flagged' && (
                     <Button onClick={() => handleUpdateStatus(post.id, 'flagged')} variant="ghost" className="text-orange-500 hover:bg-orange-500/10 h-9 w-9 p-0 rounded-full"><AlertTriangle className="w-4 h-4" /></Button>
                   )}
-                  <Button onClick={() => handleDelete(post.id)} variant="ghost" className="text-red-500 hover:bg-red-500/10 h-9 w-9 p-0 rounded-full"><Trash2 className="w-4 h-4" /></Button>
+                  <Button onClick={() => handleDelete(post.id)} variant="ghost" className="text-red-500 hover:bg-red-500/10 h-9 w-9 p-0 rounded-full"><TrashIcon className="w-4 h-4" /></Button>
                 </div>
               </div>
 
