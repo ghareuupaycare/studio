@@ -156,6 +156,18 @@ export async function addComment(
 }
 
 /**
+ * Update a comment
+ */
+export async function updateComment(db: any, commentId: string, text: string) {
+  if (!db) return;
+  return updateDoc(doc(db, 'comments', commentId), {
+    text: text.trim(),
+    edited: true,
+    lastUpdated: serverTimestamp()
+  });
+}
+
+/**
  * Toggle Pin for a comment. Only one can be pinned per post.
  */
 export async function togglePinComment(db: any, postId: string, commentId: string, currentPinnedId?: string | null) {
@@ -169,6 +181,8 @@ export async function togglePinComment(db: any, postId: string, commentId: strin
   } else {
     // If pinning new
     if (currentPinnedId) {
+      // Find the old pinned comment and unpin it in DB
+      // We don't have its Ref here directly, but we can update it if we know the ID
       batch.update(doc(db, 'comments', currentPinnedId), { isPinned: false });
     }
     batch.update(doc(db, 'posts', postId), { pinnedCommentId: commentId });

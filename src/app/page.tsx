@@ -76,6 +76,14 @@ function GhareluUpayAppContent() {
 
   const allRemedies = useMemo(() => [...STATIC_REMEDIES, ...liveRecipes], [liveRecipes]);
 
+  // Deep linking for specific posts
+  useEffect(() => {
+    if (urlRemedyId?.startsWith('post:')) {
+      setIsPostsView(true);
+      setSelectedCategoryId(null);
+    }
+  }, [urlRemedyId]);
+
   useEffect(() => {
     if (!db) return;
     const myId = getChatUserId();
@@ -186,7 +194,18 @@ function GhareluUpayAppContent() {
 
       <FavoritesOverlay 
         isOpen={isFavoritesOpen} onClose={() => setIsFavoritesOpen(false)} lang={lang} theme={theme} favorites={favorites}
-        onSelectRemedy={(id, cat) => { if (id.startsWith('post:')) { setIsPostsView(true); setIsFavoritesOpen(false); } else { setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); setIsFavoritesOpen(false); }}}
+        onSelectRemedy={(id, cat) => { 
+          if (id.startsWith('post:')) { 
+            setIsPostsView(true); 
+            setIsFavoritesOpen(false); 
+            window.history.pushState(null, '', `/?remedyId=${id}`);
+          } else { 
+            setSelectedCategoryId(cat); 
+            setSelectedRemedyId(id); 
+            setIsDetailView(true); 
+            setIsFavoritesOpen(false); 
+          }
+        }}
         allRemedies={allRemedies} allPosts={livePosts} onToggleFavorite={id => setFavorites(f => f.filter(x => x !== id))}
       />
 
@@ -195,7 +214,11 @@ function GhareluUpayAppContent() {
         unreadRemedies={unreadRemedies} onMarkAsRead={id => setReadRemedyIds(p => [...p, id])}
         onSelectRemedy={(id, cat) => { setSelectedCategoryId(cat); setSelectedRemedyId(id); setIsDetailView(true); setIsNotificationsOpen(false); }}
         privateAnswers={privateAnswers} socialNotifications={socialNotifications} db={db}
-        onSelectPost={(id) => { setIsPostsView(true); setIsNotificationsOpen(false); }}
+        onSelectPost={(id) => { 
+          setIsPostsView(true); 
+          setIsNotificationsOpen(false); 
+          window.history.pushState(null, '', `/?remedyId=post:${id}`);
+        }}
       />
       <BottomNav lang={lang} theme={theme} currentView={isPostsView ? 'posts' : !selectedCategoryId ? 'home' : 'details'} onViewChange={v => v === 'home' ? handleGoHome() : setIsPostsView(true)} onOpenSearch={() => setIsSearchOpen(true)} />
     </div>

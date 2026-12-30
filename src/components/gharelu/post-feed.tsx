@@ -54,7 +54,8 @@ import {
   deleteComment, 
   togglePinComment, 
   incrementShareCount,
-  updatePost
+  updatePost,
+  updateComment
 } from '@/lib/post-manager';
 import { getStoredUser } from '@/lib/user-auth';
 import { Language, Theme } from '@/app/page';
@@ -310,6 +311,11 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentText, setCommentText] = useState('');
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  
+  // Comment Editing state
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [commentEditText, setCommentEditText] = useState('');
+
   const currentUserId = user?.uniqueId || getChatUserId();
   const isAuthor = post.authorId === currentUserId;
   const isFavorite = favorites.includes(`post:${post.id}`);
@@ -327,11 +333,16 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
       const q = query(collection(db, 'comments'), where('postId', '==', post.id), where('status', '==', 'visible'));
       return onSnapshot(q, (snap) => {
         const all = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment))
-          .sort((a, b) => (a.timestamp?.toMillis() || 0) - (b.timestamp?.toMillis() || 0));
+          .sort((a, b) => {
+            // Pinned comment always on top
+            if (a.id === post.pinnedCommentId) return -1;
+            if (b.id === post.pinnedCommentId) return 1;
+            return (a.timestamp?.toMillis() || 0) - (b.timestamp?.toMillis() || 0);
+          });
         setComments(all);
       });
     }
-  }, [showComments, post.id, db]);
+  }, [showComments, post.id, db, post.pinnedCommentId]);
 
   const handleAddComment = async () => {
     if (!commentText.trim()) return;
@@ -339,6 +350,18 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
     await addComment(db, post.id, finalUser, commentText, false, replyTo?.id || null, replyTo?.authorId);
     setCommentText('');
     setReplyTo(null);
+  };
+
+  const handleUpdateComment = async () => {
+    if (!commentEditText.trim() || !editingCommentId) return;
+    try {
+      await updateComment(db, editingCommentId, commentEditText);
+      setEditingCommentId(null);
+      setCommentEditText('');
+      toast({ title: isHindi ? "कमेंट अपडेट हो गया" : "Comment Updated" });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Error" });
+    }
   };
 
   const handleShare = async () => {
@@ -377,7 +400,10 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
                   </span>
                 )}
               </div>
-              <p className="text-[10px] opacity-40 uppercase font-black">{post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleDateString() : ''}</p>
+              <div className="flex items-center gap-1.5 opacity-40">
+                <p className="text-[10px] uppercase font-black">{post.timestamp ? new Date(post.timestamp.toMillis()).toLocaleDateString() : ''}</p>
+                {post.edited && <span className="text-[9px] font-bold">({isHindi ? 'संपादित' : 'Edited'})</span>}
+              </div>
             </div>
           </div>
           <DropdownMenu>
@@ -386,16 +412,16 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
               {isAuthor && (
                 <>
                   <DropdownMenuItem onClick={() => onEdit(post)} className="font-bold">
-                    {isHindi ? 'एडिट' : 'Edit'}
+                    <Edit3 className="w-4 h-4 mr-2" /> {isHindi ? 'एडिट' : 'Edit'}
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => deletePost(db, post.id)} className="text-red-500 font-bold">
-                    {isHindi ? 'डिलीट' : 'Delete'}
+                    <Trash2 className="w-4 h-4 mr-2" /> {isHindi ? 'डिलीट' : 'Delete'}
                   </DropdownMenuItem>
                 </>
               )}
               {!isAuthor && (
                 <DropdownMenuItem onClick={() => setPostStatus(db, post.id, 'flagged')} className="text-orange-500 font-bold">
-                  {isHindi ? 'रिपोर्ट' : 'Report'}
+                  <AlertTriangle className="w-4 h-4 mr-2" /> {isHindi ? 'रिपोर्ट' : 'Report'}
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>
@@ -429,38 +455,71 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
         {showComments && (
           <div className="space-y-4 pt-4 border-t border-white/5 animate-in slide-in-from-top-2">
             <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-              {mainComments.map(c => (
-                <div key={c.id} className="space-y-2">
-                  <div className={cn("p-3 rounded-2xl", c.isPinned ? "border-2 border-accent/30 bg-accent/5" : "bg-primary/5")}>
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-2">
-                        {c.isPinned && <PinIcon className="w-3 h-3 text-accent fill-current" />}
-                        <span className={cn("text-[11px] font-black uppercase", c.isVaidyaJi ? "text-accent" : "opacity-40")}>{c.authorName}</span>
-                      </div>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-6 w-6 rounded-full opacity-20"><MoreVertical className="w-3 h-3"/></Button></DropdownMenuTrigger>
-                        <DropdownMenuContent className="rounded-xl font-bold">
-                          {isAuthor && <DropdownMenuItem onClick={() => togglePinComment(db, post.id, c.id, post.pinnedCommentId)}>{c.isPinned ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
-                          {(isAuthor || c.authorId === currentUserId) && <DropdownMenuItem onClick={() => deleteComment(db, post.id, c.id)} className="text-red-500">Delete</DropdownMenuItem>}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                    <p className="text-sm font-medium">{c.text}</p>
-                    <button onClick={() => setReplyTo(c)} className="text-[10px] font-black uppercase text-accent mt-2">Reply</button>
-                  </div>
-
-                  <div className="ml-8 space-y-2">
-                    {getReplies(c.id).map(r => (
-                      <div key={r.id} className="p-3 rounded-2xl bg-primary/5 border-l-2 border-primary/10">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-[11px] font-black uppercase opacity-40">{r.authorName}</span>
+              {mainComments.map(c => {
+                const isCommentAuthor = c.authorId === currentUserId;
+                const isPinned = c.id === post.pinnedCommentId;
+                
+                return (
+                  <div key={c.id} className="space-y-2">
+                    <div className={cn("p-3 rounded-2xl relative", isPinned ? "border-2 border-accent/30 bg-accent/5" : "bg-primary/5")}>
+                      <div className="flex items-center justify-between mb-1">
+                        <div className="flex items-center gap-2">
+                          {isPinned && <PinIcon className="w-3 h-3 text-accent fill-current" />}
+                          <span className={cn("text-[11px] font-black uppercase", c.isVaidyaJi ? "text-accent" : "opacity-40")}>{c.authorName}</span>
+                          <span className="text-[9px] opacity-30 font-bold">{c.timestamp ? new Date(c.timestamp.toMillis()).toLocaleDateString() : ''}</span>
+                          {c.edited && <span className="text-[8px] opacity-30 font-black uppercase tracking-tighter">({isHindi ? 'संपादित' : 'Edited'})</span>}
                         </div>
-                        <p className="text-sm">{r.text}</p>
+                        
+                        {(isCommentAuthor) && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-6 w-6 rounded-full opacity-20"><MoreVertical className="w-3 h-3"/></Button></DropdownMenuTrigger>
+                            <DropdownMenuContent className="rounded-xl font-bold">
+                              <DropdownMenuItem onClick={() => { setEditingCommentId(c.id); setCommentEditText(c.text); }}>
+                                <Edit3 className="w-3 h-3 mr-2" /> {isHindi ? 'एडिट' : 'Edit'}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => deleteComment(db, post.id, c.id)} className="text-red-500">
+                                <Trash2 className="w-3 h-3 mr-2" /> {isHindi ? 'डिलीट' : 'Delete'}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
                       </div>
-                    ))}
+
+                      {editingCommentId === c.id ? (
+                        <div className="space-y-2 py-1">
+                          <Textarea 
+                            className="min-h-[60px] text-sm rounded-xl" 
+                            value={commentEditText} 
+                            onChange={e => setCommentEditText(e.target.value)}
+                            autoFocus
+                          />
+                          <div className="flex gap-2 justify-end">
+                            <Button size="sm" variant="ghost" onClick={() => setEditingCommentId(null)} className="h-7 text-xs">{isHindi ? 'रद्द' : 'Cancel'}</Button>
+                            <Button size="sm" onClick={handleUpdateComment} className="h-7 text-xs bg-accent text-white">{isHindi ? 'अपडेट' : 'Update'}</Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="text-sm font-medium">{c.text}</p>
+                          <button onClick={() => setReplyTo(c)} className="text-[10px] font-black uppercase text-accent mt-2">{isHindi ? 'जवाब दें' : 'Reply'}</button>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="ml-8 space-y-2">
+                      {getReplies(c.id).map(r => (
+                        <div key={r.id} className="p-3 rounded-2xl bg-primary/5 border-l-2 border-primary/10">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className={cn("text-[11px] font-black uppercase", r.isVaidyaJi ? "text-accent" : "opacity-40")}>{r.authorName}</span>
+                            {r.edited && <span className="text-[8px] opacity-30 font-black uppercase tracking-tighter">({isHindi ? 'संपादित' : 'Edited'})</span>}
+                          </div>
+                          <p className="text-sm">{r.text}</p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="pt-2">
