@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { 
   Check, X, Heart, MessageSquare, AlertTriangle, 
-  ShieldAlert, EyeOff, MessageCircle, Sparkles, Loader2, Search, Send, Clock, PlusCircle, Paperclip, MoreVertical
+  ShieldAlert, EyeOff, MessageCircle, Sparkles, Loader2, Search, Send, Clock, PlusCircle, Paperclip, MoreVertical, Eye
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useFirestore } from '@/firebase';
@@ -43,12 +43,6 @@ const PinIcon = ({ className }: { className?: string }) => (
 const TrashIcon = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" className={className}>
     <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>
-  </svg>
-);
-
-const EditIcon = ({ className }: { className?: string }) => (
-  <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
   </svg>
 );
 
@@ -102,16 +96,25 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
   }, [db, tab]);
 
   // Load comments when a post is selected for management
+  // FIX: Using id dependency to ensure reliable loading of all comments (including hidden ones)
   useEffect(() => {
-    if (!selectedPostForComments || !db) {
+    const pid = selectedPostForComments?.id;
+    if (!pid || !db) {
       setPostComments([]);
       return;
     }
-    const q = query(collection(db, 'comments'), where('postId', '==', selectedPostForComments.id), orderBy('timestamp', 'asc'));
-    return onSnapshot(q, (snap) => {
+    const q = query(
+      collection(db, 'comments'), 
+      where('postId', '==', pid), 
+      orderBy('timestamp', 'asc')
+    );
+    const unsub = onSnapshot(q, (snap) => {
       setPostComments(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment)));
+    }, (err) => {
+      console.error("Comments listener error:", err);
     });
-  }, [selectedPostForComments, db]);
+    return unsub;
+  }, [selectedPostForComments?.id, db]);
 
   const handleUpdateStatus = async (id: string, status: any) => {
     try {
@@ -213,8 +216,16 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
                     {tab !== 'approved' && <DropdownMenuItem onClick={() => handleUpdateStatus(post.id, 'approved')}><Check className="w-4 h-4 mr-2" /> Approve</DropdownMenuItem>}
                     {tab !== 'flagged' && <DropdownMenuItem onClick={() => handleUpdateStatus(post.id, 'flagged')}><AlertTriangle className="w-4 h-4 mr-2" /> Flag / Report</DropdownMenuItem>}
                     {tab !== 'hidden' && <DropdownMenuItem onClick={() => handleUpdateStatus(post.id, 'hidden')}><EyeOff className="w-4 h-4 mr-2" /> Hide from Feed</DropdownMenuItem>}
-                    <DropdownMenuItem onClick={() => setSelectedPostForComments(post)}><MessageSquare className="w-4 h-4 mr-2" /> Manage Comments ({post.counts?.comments || 0})</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleDelete(post.id)} className="text-red-500"><TrashIcon className="w-4 h-4 mr-2" /> Delete Post</DropdownMenuItem>
+                    {/* FIX: Using onSelect preventDefault to avoid pointer-events lock/freeze */}
+                    <DropdownMenuItem 
+                      onSelect={(e) => e.preventDefault()} 
+                      onClick={() => setSelectedPostForComments(post)}
+                    >
+                      <MessageSquare className="w-4 h-4 mr-2" /> Manage Comments ({post.counts?.comments || 0})
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleDelete(post.id)} className="text-red-500">
+                      <TrashIcon className="w-4 h-4 mr-2" /> Delete Post
+                    </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
@@ -231,9 +242,9 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
           <div className="p-6 bg-primary/5 border-b border-white/5 flex items-center justify-between shrink-0">
             <div>
               <DialogTitle className="text-xl font-headline font-black">Manage Comments</DialogTitle>
-              <p className="text-xs opacity-50 font-bold">Manage pinning, hiding and deletion of comments</p>
+              <p className="text-xs opacity-50 font-bold">Pin, hide and delete comments for this post</p>
             </div>
-            <Button variant="ghost" size="icon" onClick={() => setSelectedPostForComments(null)} className="rounded-full"><X /></Button>
+            {/* Standard Close button is built-in to DialogContent, removed manual duplicate */}
           </div>
 
           <ScrollArea className="flex-1 p-6">
@@ -241,25 +252,31 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
               {postComments.length === 0 ? <p className="text-center py-20 opacity-30 italic">No comments yet</p> : 
               postComments.map(comment => {
                 const isPinned = selectedPostForComments?.pinnedCommentId === comment.id;
+                const isHidden = comment.status === 'hidden';
                 return (
-                  <div key={comment.id} className={cn("p-4 rounded-2xl border-2 flex flex-col gap-3 transition-all", isPinned ? "border-accent/40 bg-accent/5" : (comment.status === 'hidden' ? "opacity-50 grayscale border-dashed" : "border-primary/5 bg-white/5"))}>
+                  <div key={comment.id} className={cn("p-4 rounded-2xl border-2 flex flex-col gap-3 transition-all", isPinned ? "border-accent/40 bg-accent/5" : (isHidden ? "opacity-50 grayscale border-dashed" : "border-primary/5 bg-white/5"))}>
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         {isPinned && <PinIcon className="w-3 h-3 text-accent fill-current" />}
                         <span className={cn("text-[11px] font-black uppercase", comment.isVaidyaJi ? "text-accent" : "opacity-50")}>{comment.authorName}</span>
-                        {comment.status === 'hidden' && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-bold">HIDDEN</span>}
+                        {isHidden && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-bold tracking-widest">HIDDEN</span>}
                       </div>
-                      <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="icon" onClick={() => togglePinComment(db, selectedPostForComments!.id, comment.id, selectedPostForComments!.pinnedCommentId)} className={cn("h-8 w-8 rounded-full", isPinned ? "text-accent bg-accent/10" : "opacity-30")}>
-                          <PinIcon className="w-4 h-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon" onClick={() => setCommentStatus(db, comment.id, comment.status === 'hidden' ? 'visible' : 'hidden')} className={cn("h-8 w-8 rounded-full", comment.status === 'hidden' ? "text-blue-500" : "opacity-30")}>
-                          <EyeOff className="w-4 h-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon" onClick={() => deleteComment(db, selectedPostForComments!.id, comment.id)} className="h-8 w-8 rounded-full text-red-500 opacity-30 hover:opacity-100">
-                          <TrashIcon className="w-4 h-4" />
-                        </Button>
-                      </div>
+                      
+                      {/* FIX: Integrated Actions into a Three-Dot Menu for each comment */}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 rounded-full"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44 rounded-xl font-bold">
+                          <DropdownMenuItem onClick={() => togglePinComment(db, selectedPostForComments!.id, comment.id, selectedPostForComments!.pinnedCommentId)}>
+                            <PinIcon className="w-4 h-4 mr-2" /> {isPinned ? 'Unpin' : 'Pin to Top'}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setCommentStatus(db, comment.id, isHidden ? 'visible' : 'hidden')}>
+                            {isHidden ? <><Eye className="w-4 h-4 mr-2" /> Unhide</> : <><EyeOff className="w-4 h-4 mr-2" /> Hide Publicly</>}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => deleteComment(db, selectedPostForComments!.id, comment.id)} className="text-red-500">
+                            <TrashIcon className="w-4 h-4 mr-2" /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                     <p className="text-sm font-medium">{comment.text}</p>
                     <p className="text-[9px] opacity-30 font-bold uppercase">{comment.timestamp ? new Date(comment.timestamp.toMillis()).toLocaleString() : ''} {comment.edited && '(EDITED)'}</p>
