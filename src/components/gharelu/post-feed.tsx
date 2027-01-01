@@ -39,7 +39,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useFirestore } from '@/firebase';
-import { collection, query, where, onSnapshot, limit, doc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, limit, doc, getDoc } from 'firebase/firestore';
 import { 
   Post, 
   Comment, 
@@ -63,7 +63,7 @@ import { getChatUserId } from '@/lib/chat-sync';
 import { UserProfileOverlay } from './user-profile-overlay';
 import { useSearchParams } from 'next/navigation';
 
-// Local SVG components to bypass Lucide-React HMR instantiation errors
+// Local SVG components for stability
 const PinIcon = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" className={className}>
     <line x1="12" y1="17" x2="12" y2="22" />
@@ -79,7 +79,7 @@ const EditIcon = ({ className }: { className?: string }) => (
 
 const TrashIcon = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
+    <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" x2="14" y1="11" x2="14" y2="17"/>
   </svg>
 );
 
@@ -99,6 +99,7 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
   const targetPostId = searchParams.get('remedyId')?.startsWith('post:') 
     ? searchParams.get('remedyId')?.split(':')[1] 
     : null;
+  const shouldOpenComments = searchParams.get('openComments') === 'true';
   
   const [user, setUser] = useState<any>(null);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -279,6 +280,7 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
               onToggleFavorite={onToggleFavorite}
               onPhotoClick={url => { setSelectedPhoto(url); setZoomScale(1); }}
               onEdit={handleEdit}
+              autoOpenComments={targetPostId === post.id && shouldOpenComments}
             />
           </div>
         ))}
@@ -302,17 +304,16 @@ export const PostFeed = ({ lang, theme, favorites, onToggleFavorite }: PostFeedP
   );
 };
 
-const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, onPhotoClick, onEdit }: any) => {
+const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, onPhotoClick, onEdit, autoOpenComments }: any) => {
   const isNight = theme === 'night';
   const isHindi = lang === 'hi';
   const { toast } = useToast();
   const [isLiked, setIsLiked] = useState(false);
-  const [showComments, setShowComments] = useState(false);
+  const [showComments, setShowComments] = useState(autoOpenComments || false);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentText, setCommentText] = useState('');
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   
-  // Comment Editing state
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [commentEditText, setCommentEditText] = useState('');
 
@@ -320,6 +321,16 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
   const isAuthor = post.authorId === currentUserId;
   const isFavorite = favorites.includes(`post:${post.id}`);
   const isVaidya = post.authorId === 'admin_vaidya' || post.authorName === 'वैद्य जी';
+
+  useEffect(() => {
+    if (autoOpenComments) {
+      setShowComments(true);
+      // Small timeout to ensure rendering
+      setTimeout(() => {
+        document.getElementById(`comments-${post.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 800);
+    }
+  }, [autoOpenComments, post.id]);
 
   useEffect(() => {
     if (db) {
@@ -334,7 +345,6 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
       return onSnapshot(q, (snap) => {
         const all = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment))
           .sort((a, b) => {
-            // Pinned comment always on top
             if (a.id === post.pinnedCommentId) return -1;
             if (b.id === post.pinnedCommentId) return 1;
             return (a.timestamp?.toMillis() || 0) - (b.timestamp?.toMillis() || 0);
@@ -347,9 +357,16 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
   const handleAddComment = async () => {
     if (!commentText.trim()) return;
     const finalUser = user || { uniqueId: getChatUserId(), displayName: isHindi ? 'अतिथि' : 'Guest' };
-    await addComment(db, post.id, finalUser, commentText, false, replyTo?.id || null, replyTo?.authorId);
+    
+    // Determine who to notify:
+    // 1. If replying to a comment, notify that comment author.
+    // 2. If top-level comment, notify the post author.
+    const targetUserId = replyTo ? replyTo.authorId : post.authorId;
+
+    await addComment(db, post.id, finalUser, commentText, false, replyTo?.id || null, targetUserId);
     setCommentText('');
     setReplyTo(null);
+    toast({ title: isHindi ? "कमेंट भेज दिया गया" : "Comment sent" });
   };
 
   const handleUpdateComment = async () => {
@@ -453,7 +470,7 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
         </div>
 
         {showComments && (
-          <div className="space-y-4 pt-4 border-t border-white/5 animate-in slide-in-from-top-2">
+          <div id={`comments-${post.id}`} className="space-y-4 pt-4 border-t border-white/5 animate-in slide-in-from-top-2">
             <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
               {mainComments.map(c => {
                 const isCommentAuthor = c.authorId === currentUserId;
@@ -467,7 +484,7 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
                           {isPinned && <PinIcon className="w-3 h-3 text-accent fill-current" />}
                           <span className={cn("text-[11px] font-black uppercase", c.isVaidyaJi ? "text-accent" : "opacity-40")}>{c.authorName}</span>
                           <span className="text-[9px] opacity-30 font-bold">{c.timestamp ? new Date(c.timestamp.toMillis()).toLocaleDateString() : ''}</span>
-                          {c.edited && <span className="text-[8px] opacity-30 font-black uppercase tracking-tighter">({isHindi ? 'संपादित' : 'Edited'})</span>}
+                          {c.edited && <span className="text-[8px] opacity-30 font-bold uppercase">({isHindi ? 'संपादित' : 'Edited'})</span>}
                         </div>
                         
                         {(isCommentAuthor) && (
@@ -508,10 +525,10 @@ const PostCard = ({ post, user, lang, theme, db, favorites, onToggleFavorite, on
 
                     <div className="ml-8 space-y-2">
                       {getReplies(c.id).map(r => (
-                        <div key={r.id} className="p-3 rounded-2xl bg-primary/5 border-l-2 border-primary/10">
+                        <div key={r.id} className={cn("p-3 rounded-2xl border-l-2", r.isVaidyaJi ? "bg-accent/5 border-accent" : "bg-primary/5 border-primary/10")}>
                           <div className="flex items-center gap-2 mb-1">
                             <span className={cn("text-[11px] font-black uppercase", r.isVaidyaJi ? "text-accent" : "opacity-40")}>{r.authorName}</span>
-                            {r.edited && <span className="text-[8px] opacity-30 font-black uppercase tracking-tighter">({isHindi ? 'संपादित' : 'Edited'})</span>}
+                            {r.edited && <span className="text-[8px] opacity-30 font-bold uppercase">({isHindi ? 'संपादित' : 'Edited'})</span>}
                           </div>
                           <p className="text-sm">{r.text}</p>
                         </div>

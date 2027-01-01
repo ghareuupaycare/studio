@@ -83,7 +83,7 @@ export const NotificationsOverlay = ({
 
         <ScrollArea className="flex-1 w-full bg-transparent">
           <div className="p-4 w-full max-w-2xl mx-auto space-y-8">
-            {/* 1. Vaidya Ji Replies */}
+            {/* 1. Vaidya Ji Replies (Private Q&A) */}
             {privateAnswers.length > 0 && (
               <div className="space-y-4 animate-in fade-in slide-in-from-top-4 duration-500">
                 <div className="flex items-center gap-2 px-2 py-1">
@@ -103,7 +103,7 @@ export const NotificationsOverlay = ({
               </div>
             )}
 
-            {/* 2. Social Replies */}
+            {/* 2. Social Notifications (Comments/Replies) */}
             {socialNotifications.length > 0 && (
               <div className="space-y-4">
                 <div className="flex items-center gap-2 px-2 py-1">
@@ -111,10 +111,23 @@ export const NotificationsOverlay = ({
                   <span className="text-[11px] font-black uppercase tracking-[0.2em] text-emerald-500">{isHindi ? 'सोशल अपडेट्स' : 'Social Updates'}</span>
                 </div>
                 {socialNotifications.map((item) => (
-                  <button key={item.id} onClick={() => handleSocialClick(item)} className={cn("w-full p-5 rounded-2xl border flex items-center gap-4 text-left transition-all", isNight ? "bg-white/5 border-white/5" : "bg-white border-primary/5")}>
-                    <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0"><MessageCircle className="w-5 h-5" /></div>
+                  <button 
+                    key={item.id} 
+                    onClick={() => handleSocialClick(item)} 
+                    className={cn("w-full p-5 rounded-2xl border flex items-center gap-4 text-left transition-all active:scale-[0.98]", isNight ? "bg-white/5 border-white/5" : "bg-white border-primary/5 shadow-sm")}
+                  >
+                    <div className={cn(
+                      "w-10 h-10 rounded-full flex items-center justify-center shrink-0",
+                      item.isVaidyaJi ? "bg-accent text-white" : "bg-emerald-100 text-emerald-600"
+                    )}>
+                      {item.isVaidyaJi ? <Sparkles className="w-5 h-5" /> : <MessageCircle className="w-5 h-5" />}
+                    </div>
                     <div className="flex-1">
-                      <p className="text-xs font-bold opacity-60 mb-1">{item.authorName} {isHindi ? 'ने आपके कमेंट पर रिप्लाई किया' : 'replied to your comment'}</p>
+                      <p className="text-xs font-bold opacity-60 mb-1">
+                        {item.authorName} {item.parentId 
+                          ? (isHindi ? 'ने आपके कमेंट का जवाब दिया' : 'replied to your comment') 
+                          : (isHindi ? 'ने आपकी पोस्ट पर कमेंट किया' : 'commented on your post')}
+                      </p>
                       <p className="font-bold text-sm line-clamp-1 italic">"{item.text}"</p>
                     </div>
                     <ChevronRight className="w-5 h-5 opacity-30" />

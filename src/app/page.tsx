@@ -217,7 +217,7 @@ function GhareluUpayAppContent() {
         onSelectPost={(id) => { 
           setIsPostsView(true); 
           setIsNotificationsOpen(false); 
-          window.history.pushState(null, '', `/?remedyId=post:${id}`);
+          window.history.pushState(null, '', `/?remedyId=post:${id}&openComments=true`);
         }}
       />
       <BottomNav lang={lang} theme={theme} currentView={isPostsView ? 'posts' : !selectedCategoryId ? 'home' : 'details'} onViewChange={v => v === 'home' ? handleGoHome() : setIsPostsView(true)} onOpenSearch={() => setIsSearchOpen(true)} />

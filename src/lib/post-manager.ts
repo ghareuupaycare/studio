@@ -143,6 +143,8 @@ export async function addComment(
     timestamp: serverTimestamp()
   };
 
+  // Notification Logic:
+  // If replyToUserId is provided and it's not the author themselves, notify them
   if (replyToUserId && replyToUserId !== author.uniqueId) {
     commentData.replyToUserId = replyToUserId;
     commentData.isRead = false;
@@ -181,8 +183,6 @@ export async function togglePinComment(db: any, postId: string, commentId: strin
   } else {
     // If pinning new
     if (currentPinnedId) {
-      // Find the old pinned comment and unpin it in DB
-      // We don't have its Ref here directly, but we can update it if we know the ID
       batch.update(doc(db, 'comments', currentPinnedId), { isPinned: false });
     }
     batch.update(doc(db, 'posts', postId), { pinnedCommentId: commentId });

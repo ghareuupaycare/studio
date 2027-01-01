@@ -31,14 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from '@/components/ui/scroll-area';
-
-// Local SVG components to bypass Lucide-React HMR instantiation errors
-const PinIcon = ({ className }: { className?: string }) => (
-  <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <line x1="12" y1="17" x2="12" y2="22" />
-    <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.79-.9A.5.5 0 0 1 16 12.1V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v7.1a.5.5 0 0 1-.1.41l-1.79.9A2 2 0 0 0 5 15.24V17z" />
-  </svg>
-);
+import { AdminCommentItem } from './admin-comment-item';
 
 const TrashIcon = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -62,6 +55,8 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
   // Manage Comments Dialog State
   const [selectedPostForComments, setSelectedPostForComments] = useState<Post | null>(null);
   const [postComments, setPostComments] = useState<Comment[]>([]);
+  const [adminCommentText, setAdminCommentText] = useState('');
+  const [isSubmittingAdminComment, setIsSubmittingAdminComment] = useState(false);
 
   // Compose As Vaidya Ji State
   const [isComposing, setIsComposing] = useState(false);
@@ -95,8 +90,7 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
     return unsub;
   }, [db, tab]);
 
-  // Load comments when a post is selected for management
-  // Client-side sorting used to avoid Firestore indexing requirements for complex queries
+  // Load comments when a post is selected
   useEffect(() => {
     const pid = selectedPostForComments?.id;
     if (!pid || !db) {
@@ -104,22 +98,16 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
       return;
     }
     
-    // Fetch comments by postId without orderBy to ensure reliability
-    const q = query(
-      collection(db, 'comments'), 
-      where('postId', '==', pid)
-    );
-
+    const q = query(collection(db, 'comments'), where('postId', '==', pid));
     const unsub = onSnapshot(q, (snap) => {
-      const fetched = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment));
-      setPostComments(fetched);
+      setPostComments(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment)));
     }, (err) => {
       console.error("Comments listener error:", err);
     });
     return unsub;
   }, [selectedPostForComments?.id, db]);
 
-  // Sync selectedPostForComments if the post doc updates in the main list
+  // Sync selectedPostForComments if the post doc updates
   useEffect(() => {
     if (selectedPostForComments) {
       const updated = posts.find(p => p.id === selectedPostForComments.id);
@@ -129,23 +117,24 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
     }
   }, [posts, selectedPostForComments]);
 
-  // Deriving sorted comments for display
-  const sortedComments = useMemo(() => {
-    const list = [...postComments];
-    const pinnedId = selectedPostForComments?.pinnedCommentId;
-    
-    list.sort((a, b) => {
-      // Pinned comment always at the very top
-      if (a.id === pinnedId) return -1;
-      if (b.id === pinnedId) return 1;
-      
-      const tA = a.timestamp?.toMillis?.() || 0;
-      const tB = b.timestamp?.toMillis?.() || 0;
-      return tA - tB;
-    });
-    
-    return list;
-  }, [postComments, selectedPostForComments?.pinnedCommentId]);
+  const handleAddAdminComment = async () => {
+    if (!adminCommentText.trim() || !selectedPostForComments || !db) return;
+    setIsSubmittingAdminComment(true);
+    try {
+      await addComment(
+        db, 
+        selectedPostForComments.id, 
+        { uniqueId: 'admin_vaidya', displayName: 'वैद्य जी' }, 
+        adminCommentText, 
+        true,
+        null,
+        selectedPostForComments.authorId // Notify post author
+      );
+      setAdminCommentText('');
+      toast({ title: "Comment Published" });
+    } catch (e) {}
+    finally { setIsSubmittingAdminComment(false); }
+  };
 
   const handleUpdateStatus = async (id: string, status: any) => {
     try {
@@ -200,10 +189,10 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
                     <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500 border border-white"></span>
                   </span>
                 )}
-                <Button onClick={() => setTab(t)} variant="outline" className={tabBtnClass(tab === t)}>
+                <button onClick={() => setTab(t)} className={tabBtnClass(tab === t)}>
                   {t === 'pending' && <Clock className="w-4 h-4 mr-2 hidden sm:inline" />}
                   {t === 'vaidya' ? 'वैद्य जी पोस्ट' : t.charAt(0).toUpperCase() + t.slice(1)}
-                </Button>
+                </button>
               </div>
             ))}
           </div>
@@ -247,8 +236,6 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
                     {tab !== 'approved' && <DropdownMenuItem onClick={() => handleUpdateStatus(post.id, 'approved')}><Check className="w-4 h-4 mr-2" /> Approve</DropdownMenuItem>}
                     {tab !== 'flagged' && <DropdownMenuItem onClick={() => handleUpdateStatus(post.id, 'flagged')}><AlertTriangle className="w-4 h-4 mr-2" /> Flag / Report</DropdownMenuItem>}
                     {tab !== 'hidden' && <DropdownMenuItem onClick={() => handleUpdateStatus(post.id, 'hidden')}><EyeOff className="w-4 h-4 mr-2" /> Hide from Feed</DropdownMenuItem>}
-                    
-                    {/* TRIGGER DIALOG with delay to prevent pointer-events freeze issue between Dropdown and Dialog */}
                     <DropdownMenuItem 
                       onSelect={(e) => {
                         e.preventDefault();
@@ -257,10 +244,7 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
                     >
                       <MessageSquare className="w-4 h-4 mr-2" /> Manage Comments ({post.counts?.comments || 0})
                     </DropdownMenuItem>
-
-                    <DropdownMenuItem onClick={() => handleDelete(post.id)} className="text-red-500">
-                      <TrashIcon className="w-4 h-4 mr-2" /> Delete Post
-                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleDelete(post.id)} className="text-red-500"><TrashIcon className="w-4 h-4 mr-2" /> Delete Post</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
@@ -271,61 +255,67 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
         </div>
       </Card>
 
-      {/* Comments Management Dialog - KEPT AT ROOT LEVEL for stability */}
       <Dialog 
         open={!!selectedPostForComments} 
         onOpenChange={(open) => {
-          if (!open) setSelectedPostForComments(null);
+          if (!open) {
+            setSelectedPostForComments(null);
+            // Critical fix for Admin page freeze after modal close
+            document.body.style.pointerEvents = 'auto';
+          }
         }}
       >
-        <DialogContent className={cn("max-w-2xl w-[95vw] rounded-[2.5rem] h-[80vh] flex flex-col p-0 overflow-hidden", isNight ? "bg-zinc-950 text-white border-white/10" : "bg-white")}>
+        <DialogContent 
+          onCloseAutoFocus={(e) => e.preventDefault()}
+          className={cn("max-w-2xl w-[95vw] rounded-[2.5rem] h-[85vh] flex flex-col p-0 overflow-hidden", isNight ? "bg-zinc-950 text-white border-white/10" : "bg-white")}
+        >
           <div className="p-6 bg-primary/5 border-b border-white/5 flex items-center justify-between shrink-0">
             <div>
               <DialogTitle className="text-xl font-headline font-black">Manage Comments</DialogTitle>
-              <p className="text-xs opacity-50 font-bold">Pin, hide and delete comments for this post</p>
+              <p className="text-xs opacity-50 font-bold">Threded view for Pin, hide and delete comments</p>
+            </div>
+          </div>
+
+          {/* Admin Composer for Post */}
+          <div className="p-6 border-b border-white/5 bg-accent/5 shrink-0">
+            <div className="flex gap-3">
+              <Input 
+                placeholder="पोस्ट पर नया कमेंट करें (वैद्य जी)..." 
+                value={adminCommentText} 
+                onChange={e => setAdminCommentText(e.target.value)}
+                className="h-12 text-sm rounded-xl font-bold"
+                onKeyDown={e => e.key === 'Enter' && handleAddAdminComment()}
+              />
+              <Button onClick={handleAddAdminComment} disabled={isSubmittingAdminComment || !adminCommentText.trim()} className="bg-accent h-12 px-6 rounded-xl font-black uppercase text-xs tracking-widest">
+                {isSubmittingAdminComment ? <Loader2 className="w-4 h-4 animate-spin" /> : 'POST'}
+              </Button>
             </div>
           </div>
 
           <ScrollArea className="flex-1 p-6">
-            <div className="space-y-4 pb-10">
-              {sortedComments.length === 0 ? (
+            <div className="space-y-6 pb-12">
+              {postComments.length === 0 ? (
                 <div className="py-20 text-center flex flex-col items-center gap-3 opacity-30">
                   <MessageCircle className="w-10 h-10" />
                   <p className="italic font-bold">No comments yet</p>
                 </div>
               ) : 
-              sortedComments.map(comment => {
-                const isPinned = selectedPostForComments?.pinnedCommentId === comment.id;
-                const isHidden = comment.status === 'hidden';
-                return (
-                  <div key={comment.id} className={cn("p-4 rounded-2xl border-2 flex flex-col gap-3 transition-all", isPinned ? "border-accent/40 bg-accent/5" : (isHidden ? "opacity-50 grayscale border-dashed" : "border-primary/5 bg-white/5"))}>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        {isPinned && <PinIcon className="w-3 h-3 text-accent fill-current" />}
-                        <span className={cn("text-[11px] font-black uppercase", comment.isVaidyaJi ? "text-accent" : "opacity-50")}>{comment.authorName}</span>
-                        {isHidden && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-bold tracking-widest">HIDDEN</span>}
-                      </div>
-                      
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 rounded-full"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-44 rounded-xl font-bold">
-                          <DropdownMenuItem onClick={() => togglePinComment(db, selectedPostForComments!.id, comment.id, selectedPostForComments!.pinnedCommentId)}>
-                            <PinIcon className="w-4 h-4 mr-2" /> {isPinned ? 'Unpin' : 'Pin to Top'}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => setCommentStatus(db, comment.id, isHidden ? 'visible' : 'hidden')}>
-                            {isHidden ? <><Eye className="w-4 h-4 mr-2" /> Unhide</> : <><EyeOff className="w-4 h-4 mr-2" /> Hide Publicly</>}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => deleteComment(db, selectedPostForComments!.id, comment.id)} className="text-red-500">
-                            <TrashIcon className="w-4 h-4 mr-2" /> Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                    <p className="text-sm font-medium">{comment.text}</p>
-                    <p className="text-[9px] opacity-30 font-bold uppercase">{comment.timestamp ? new Date(comment.timestamp.toMillis()).toLocaleString() : ''} {comment.edited && '(EDITED)'}</p>
-                  </div>
-                );
-              })}
+              postComments.filter(c => !c.parentId).sort((a, b) => {
+                if (a.id === selectedPostForComments?.pinnedCommentId) return -1;
+                if (b.id === selectedPostForComments?.pinnedCommentId) return 1;
+                return (a.timestamp?.toMillis?.() || 0) - (b.timestamp?.toMillis?.() || 0);
+              }).map(comment => (
+                <AdminCommentItem 
+                  key={comment.id}
+                  comment={comment}
+                  postId={selectedPostForComments!.id}
+                  pinnedId={selectedPostForComments!.pinnedCommentId}
+                  replies={postComments.filter(c => c.parentId === comment.id)}
+                  allComments={postComments}
+                  db={db}
+                  isNight={isNight}
+                />
+              ))}
             </div>
           </ScrollArea>
         </DialogContent>
