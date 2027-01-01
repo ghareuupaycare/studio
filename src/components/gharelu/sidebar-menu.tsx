@@ -71,15 +71,6 @@ export const SidebarMenu = ({ lang, theme }: SidebarMenuProps) => {
     }
   ];
 
-  const handleAdminLoginClick = () => {
-    if (typeof window !== 'undefined') {
-      window.history.back();
-      setTimeout(() => {
-        router.push('/admin-login');
-      }, 150);
-    }
-  };
-
   return (
     <SheetContent 
       side="left" 
@@ -148,16 +139,18 @@ export const SidebarMenu = ({ lang, theme }: SidebarMenuProps) => {
             </div>
 
             <div className="px-4">
-              <Button 
-                variant="ghost" 
-                className={cn(
-                  "w-full h-14 justify-start gap-4 rounded-2xl font-black text-sm uppercase tracking-widest border transition-all active:scale-95",
-                  isNight ? "bg-white/5 border-white/10 text-white" : "bg-white border-primary/10 text-primary hover:bg-primary/5"
-                )}
-                onClick={handleAdminLoginClick}
-              >
-                <Lock className="w-5 h-5 text-accent" /> {isHindi ? 'एडमिन लॉगिन' : 'Admin Login'}
-              </Button>
+              <SheetClose asChild>
+                <Button 
+                  variant="ghost" 
+                  className={cn(
+                    "w-full h-14 justify-start gap-4 rounded-2xl font-black text-sm uppercase tracking-widest border transition-all active:scale-95",
+                    isNight ? "bg-white/5 border-white/10 text-white" : "bg-white border-primary/10 text-primary hover:bg-primary/5"
+                  )}
+                  onClick={() => router.push('/admin-login')}
+                >
+                  <Lock className="w-5 h-5 text-accent" /> {isHindi ? 'एडमिन लॉगिन' : 'Admin Login'}
+                </Button>
+              </SheetClose>
             </div>
           </div>
         </ScrollArea>
