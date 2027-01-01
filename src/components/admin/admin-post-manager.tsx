@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -96,25 +96,56 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
   }, [db, tab]);
 
   // Load comments when a post is selected for management
-  // FIX: Using id dependency to ensure reliable loading of all comments (including hidden ones)
+  // Client-side sorting used to avoid Firestore indexing requirements for complex queries
   useEffect(() => {
     const pid = selectedPostForComments?.id;
     if (!pid || !db) {
       setPostComments([]);
       return;
     }
+    
+    // Fetch comments by postId without orderBy to ensure reliability
     const q = query(
       collection(db, 'comments'), 
-      where('postId', '==', pid), 
-      orderBy('timestamp', 'asc')
+      where('postId', '==', pid)
     );
+
     const unsub = onSnapshot(q, (snap) => {
-      setPostComments(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment)));
+      const fetched = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment));
+      setPostComments(fetched);
     }, (err) => {
       console.error("Comments listener error:", err);
     });
     return unsub;
   }, [selectedPostForComments?.id, db]);
+
+  // Sync selectedPostForComments if the post doc updates in the main list
+  useEffect(() => {
+    if (selectedPostForComments) {
+      const updated = posts.find(p => p.id === selectedPostForComments.id);
+      if (updated && JSON.stringify(updated) !== JSON.stringify(selectedPostForComments)) {
+        setSelectedPostForComments(updated);
+      }
+    }
+  }, [posts, selectedPostForComments]);
+
+  // Deriving sorted comments for display
+  const sortedComments = useMemo(() => {
+    const list = [...postComments];
+    const pinnedId = selectedPostForComments?.pinnedCommentId;
+    
+    list.sort((a, b) => {
+      // Pinned comment always at the very top
+      if (a.id === pinnedId) return -1;
+      if (b.id === pinnedId) return 1;
+      
+      const tA = a.timestamp?.toMillis?.() || 0;
+      const tB = b.timestamp?.toMillis?.() || 0;
+      return tA - tB;
+    });
+    
+    return list;
+  }, [postComments, selectedPostForComments?.pinnedCommentId]);
 
   const handleUpdateStatus = async (id: string, status: any) => {
     try {
@@ -216,13 +247,17 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
                     {tab !== 'approved' && <DropdownMenuItem onClick={() => handleUpdateStatus(post.id, 'approved')}><Check className="w-4 h-4 mr-2" /> Approve</DropdownMenuItem>}
                     {tab !== 'flagged' && <DropdownMenuItem onClick={() => handleUpdateStatus(post.id, 'flagged')}><AlertTriangle className="w-4 h-4 mr-2" /> Flag / Report</DropdownMenuItem>}
                     {tab !== 'hidden' && <DropdownMenuItem onClick={() => handleUpdateStatus(post.id, 'hidden')}><EyeOff className="w-4 h-4 mr-2" /> Hide from Feed</DropdownMenuItem>}
-                    {/* FIX: Using onSelect preventDefault to avoid pointer-events lock/freeze */}
+                    
+                    {/* TRIGGER DIALOG with delay to prevent pointer-events freeze issue between Dropdown and Dialog */}
                     <DropdownMenuItem 
-                      onSelect={(e) => e.preventDefault()} 
-                      onClick={() => setSelectedPostForComments(post)}
+                      onSelect={(e) => {
+                        e.preventDefault();
+                        setTimeout(() => setSelectedPostForComments(post), 50);
+                      }}
                     >
                       <MessageSquare className="w-4 h-4 mr-2" /> Manage Comments ({post.counts?.comments || 0})
                     </DropdownMenuItem>
+
                     <DropdownMenuItem onClick={() => handleDelete(post.id)} className="text-red-500">
                       <TrashIcon className="w-4 h-4 mr-2" /> Delete Post
                     </DropdownMenuItem>
@@ -236,21 +271,30 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
         </div>
       </Card>
 
-      {/* Comments Management Dialog */}
-      <Dialog open={!!selectedPostForComments} onOpenChange={(open) => !open && setSelectedPostForComments(null)}>
+      {/* Comments Management Dialog - KEPT AT ROOT LEVEL for stability */}
+      <Dialog 
+        open={!!selectedPostForComments} 
+        onOpenChange={(open) => {
+          if (!open) setSelectedPostForComments(null);
+        }}
+      >
         <DialogContent className={cn("max-w-2xl w-[95vw] rounded-[2.5rem] h-[80vh] flex flex-col p-0 overflow-hidden", isNight ? "bg-zinc-950 text-white border-white/10" : "bg-white")}>
           <div className="p-6 bg-primary/5 border-b border-white/5 flex items-center justify-between shrink-0">
             <div>
               <DialogTitle className="text-xl font-headline font-black">Manage Comments</DialogTitle>
               <p className="text-xs opacity-50 font-bold">Pin, hide and delete comments for this post</p>
             </div>
-            {/* Standard Close button is built-in to DialogContent, removed manual duplicate */}
           </div>
 
           <ScrollArea className="flex-1 p-6">
             <div className="space-y-4 pb-10">
-              {postComments.length === 0 ? <p className="text-center py-20 opacity-30 italic">No comments yet</p> : 
-              postComments.map(comment => {
+              {sortedComments.length === 0 ? (
+                <div className="py-20 text-center flex flex-col items-center gap-3 opacity-30">
+                  <MessageCircle className="w-10 h-10" />
+                  <p className="italic font-bold">No comments yet</p>
+                </div>
+              ) : 
+              sortedComments.map(comment => {
                 const isPinned = selectedPostForComments?.pinnedCommentId === comment.id;
                 const isHidden = comment.status === 'hidden';
                 return (
@@ -262,7 +306,6 @@ export const AdminPostManager = ({ db, isNight = false }: AdminPostManagerProps)
                         {isHidden && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-bold tracking-widest">HIDDEN</span>}
                       </div>
                       
-                      {/* FIX: Integrated Actions into a Three-Dot Menu for each comment */}
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 rounded-full"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-44 rounded-xl font-bold">
