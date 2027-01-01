@@ -27,11 +27,17 @@ export default function AdminLoginPage() {
     e.preventDefault();
     setIsLoading(true);
 
-    // Syncing with the new env variable name provided by user
-    const MASTER_PASSWORD = process.env.NEXT_PUBLIC_FIREBASE_ADMIN_PASSWORD || 'irfan9450@#$';
+    /**
+     * Admin Password Logic:
+     * 1. Priority: Environment variable (set in Vercel/Firebase dashboard for Live)
+     * 2. Fallback: Hardcoded string for Preview/Local environments
+     */
+    const MASTER_PASSWORD = (process.env.NEXT_PUBLIC_FIREBASE_ADMIN_PASSWORD || 'irfan9450@#$').trim();
 
+    // Small delay to provide feedback to user
     setTimeout(() => {
-      if (password === MASTER_PASSWORD) {
+      // Using .trim() on input password to prevent accidental space errors
+      if (password.trim() === MASTER_PASSWORD) {
         localStorage.setItem('gharelu_admin_auth', 'true');
         toast({
           title: "लॉगिन सफल",
