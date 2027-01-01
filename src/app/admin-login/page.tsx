@@ -31,8 +31,17 @@ export default function AdminLoginPage() {
      * Admin Password Logic:
      * 1. Priority: Environment variable (set in Vercel/Firebase dashboard for Live)
      * 2. Fallback: Hardcoded string for Preview/Local environments
+     * 
+     * We explicitly check if the env variable is non-empty after trimming.
+     * This prevents preview environments from overriding the password with an empty string.
      */
-    const MASTER_PASSWORD = (process.env.NEXT_PUBLIC_FIREBASE_ADMIN_PASSWORD || 'irfan9450@#$').trim();
+    const envPass = process.env.NEXT_PUBLIC_FIREBASE_ADMIN_PASSWORD;
+    const fallbackPass = 'irfan9450@#$';
+    
+    // Check if env variable exists AND contains actual characters
+    const MASTER_PASSWORD = (envPass && envPass.trim() !== '') 
+      ? envPass.trim() 
+      : fallbackPass;
 
     // Small delay to provide feedback to user
     setTimeout(() => {
